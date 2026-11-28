@@ -1,6 +1,7 @@
 import "dotenv/config";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import mqtt from "mqtt";
-import { createClient } from "@supabase/supabase-js";
 import pino from "pino";
 import { createServer } from "http";
 import { telemetryPayloadSchema, type TelemetryPayload } from "@sortyx/shared";
@@ -10,8 +11,8 @@ import {
   dominantClassificationCategory,
   type MaterialConfigRow,
 } from "@sortyx/shared";
-import WebSocket from "ws";
 import { startTtnClient } from "./ttn-mqtt.js";
+import { createSupabaseServiceClient } from "./supabase-client";
 
 type AlertType =
   | "full_bin"
@@ -29,20 +30,21 @@ const log = pino({
       : undefined,
 });
 
-const supabase = createClient(
-  process.env.SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  {
-    realtime: {
-      transport: WebSocket as never,
-    },
-  }
-);
+const supabase = createSupabaseServiceClient();
 
 const DEDUPE_MINUTES = 15;
 const OFFLINE_THRESHOLD_MS = 10 * 60 * 1000;
 const FULL_BIN_THRESHOLD = 85;
 const LOW_BATTERY_THRESHOLD = 20;
+
+function isEnabled(value: string | undefined, defaultValue: boolean) {
+  if (value == null || value.trim() === "") return defaultValue;
+  return /^(true|1|yes|on)$/i.test(value.trim());
+}
+
+const mqttEnabled = isEnabled(process.env.MQTT_ENABLED, true);
+const ttnEnabled = isEnabled(process.env.TTN_ENABLED, false);
+const offlineChecksEnabled = isEnabled(process.env.OFFLINE_CHECKS_ENABLED, true);
 
 const MATERIAL_CACHE_TTL_MS = 5 * 60 * 1000;
 const materialConfigCache = new Map<string, MaterialConfigRow | null>();
@@ -452,49 +454,89 @@ async function checkOfflineBins() {
   }
 }
 
-const mqttUrl = process.env.MQTT_URL ?? "mqtt://localhost:1883";
+const mqttUrl = process.env.MQTT_URL?.trim() ?? "";
 const telemetryTopic =
   process.env.MQTT_TOPIC_TELEMETRY ?? "sortyx/bins/+/telemetry";
+const mqttQos = Number.parseInt(process.env.MQTT_QOS ?? "1", 10);
 
-const hiveClient = mqtt.connect(mqttUrl, {
-  username: process.env.MQTT_USER || undefined,
-  password: process.env.MQTT_PASS || undefined,
-  reconnectPeriod: 5000,
-});
+if (!Number.isInteger(mqttQos) || mqttQos < 0 || mqttQos > 2) {
+  throw new Error("MQTT_QOS must be 0, 1, or 2");
+}
 
-hiveClient.on("connect", () => {
-  log.info("Connected to HiveMQ MQTT broker");
+let mqttClient: mqtt.MqttClient | null = null;
 
-  hiveClient.subscribe(telemetryTopic, (err) => {
-    if (err) {
-      log.error(err, "HiveMQ subscribe failed");
-    } else {
-      log.info({ topic: telemetryTopic }, "HiveMQ subscribed");
-    }
+if (mqttEnabled) {
+  if (!mqttUrl) throw new Error("MQTT_URL is required when MQTT_ENABLED=true");
+
+  const brokerUrl = new URL(mqttUrl);
+  if (brokerUrl.protocol !== "mqtts:") {
+    throw new Error("MQTT_URL must use mqtts:// so the broker CA can be verified");
+  }
+
+  const caFile = resolve(process.env.MQTT_CA_FILE ?? "./emqxsl-ca.crt");
+  const ca = readFileSync(caFile);
+
+  mqttClient = mqtt.connect(mqttUrl, {
+      username: process.env.MQTT_USER || undefined,
+      password: process.env.MQTT_PASS || undefined,
+      ca,
+      rejectUnauthorized: true,
+      reconnectPeriod: 5000,
+    });
+}
+
+if (mqttClient) {
+  mqttClient.on("connect", () => {
+    log.info({ broker: mqttUrl, caFile: process.env.MQTT_CA_FILE ?? "./emqxsl-ca.crt" }, "MQTT TLS connection established");
+
+    mqttClient.subscribe(telemetryTopic, { qos: mqttQos as 0 | 1 | 2 }, (err, granted) => {
+      if (err) {
+        log.error(err, "MQTT subscribe failed");
+      } else {
+        const subscription = granted?.[0];
+        if (!subscription || subscription.qos === 128) {
+          log.error({ topic: telemetryTopic }, "MQTT broker rejected subscription");
+          return;
+        }
+        log.info({ topic: subscription.topic, qos: subscription.qos }, "MQTT subscription established");
+      }
+    });
   });
-});
 
-hiveClient.on("message", (topic, payload) => {
-  processTelemetry(topic, payload).catch((err) =>
-    log.error(err, "HiveMQ processing failed")
-  );
-});
+  mqttClient.on("message", (topic, payload) => {
+    processTelemetry(topic, payload).catch((err) =>
+      log.error(err, "MQTT processing failed")
+    );
+  });
 
-hiveClient.on("error", (err) => {
-  log.error(err, "HiveMQ MQTT error");
-});
+  mqttClient.on("error", (err) => {
+    log.error(err, "MQTT broker error");
+  });
+} else {
+  log.info("MQTT broker disabled by configuration");
+}
 
-setInterval(() => {
-  checkOfflineBins().catch((err) =>
-    log.error(err, "Offline check failed")
-  );
-}, 60000);
+if (offlineChecksEnabled) {
+  setInterval(() => {
+    checkOfflineBins().catch((err) =>
+      log.error(err, "Offline check failed")
+    );
+  }, 60000);
+} else {
+  log.info("Offline checks disabled by configuration");
+}
 
 let ttnClient: mqtt.MqttClient | null = null;
 
-startTtnClient(processTelemetryPayload).then((client) => {
-  ttnClient = client;
-});
+if (ttnEnabled) {
+  startTtnClient(processTelemetryPayload, supabase)
+    .then((client) => {
+      ttnClient = client;
+    })
+    .catch((err) => log.error(err, "TTN MQTT startup failed"));
+} else {
+  log.info("TTN MQTT disabled by configuration");
+}
 
 const port = parseInt(process.env.PORT ?? "8080", 10);
 
@@ -507,8 +549,11 @@ createServer((req, res) => {
     res.end(
       JSON.stringify({
         status: "ok",
-        mqtt: hiveClient.connected,
+        mqtt: mqttClient?.connected ?? false,
+        mqttEnabled,
         ttn: ttnClient?.connected ?? false,
+        ttnEnabled,
+        offlineChecksEnabled,
       })
     );
     return;

@@ -1,8 +1,32 @@
 # Supabase
-.branches
-.temp
+.branches/
+.temp/
 
-# dotenvx
+# Local environment files and dotenvx keys
+.env
+.env.*
 .env.keys
-.env.local
-.env.*.local
+!.env.example
+!.env.sample
+!.env.template
+
+# Local secrets and service-account credentials
+secrets/
+credentials/
+*service-account*.json
+*-firebase-adminsdk*.json
+
+# Private keys and local certificate bundles
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.crt
+
+# Local database exports and backups (migrations and seed.sql remain tracked)
+*.dump
+*.backup
+*.sql.gz

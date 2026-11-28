@@ -1,4 +1,5 @@
 import mqtt from "mqtt";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { telemetryPayloadSchema, type TelemetryPayload } from "@sortyx/shared";
 import pino from "pino";
 
@@ -15,7 +16,8 @@ const TTN_BROKER = process.env.TTN_BROKER ?? "nam1.cloud.thethings.network";
 const TTN_PORT = parseInt(process.env.TTN_PORT ?? "8883", 10);
 
 export async function startTtnClient(
-  processTelemetryPayload: (data: TelemetryPayload) => Promise<void>
+  processTelemetryPayload: (data: TelemetryPayload) => Promise<void>,
+  supabase: SupabaseClient
 ): Promise<mqtt.MqttClient | null> {
   if (!TTN_APP_ID || !TTN_API_KEY) {
     log.info("TTN_APP_ID or TTN_API_KEY not set — TTN client not started");
@@ -49,7 +51,7 @@ export async function startTtnClient(
   });
 
   client.on("message", (rcvTopic, payload) => {
-    handleTtnMessage(rcvTopic, payload, processTelemetryPayload).catch((err) =>
+    handleTtnMessage(rcvTopic, payload, processTelemetryPayload, supabase).catch((err) =>
       log.error(err, "TTN message processing failed")
     );
   });
@@ -89,7 +91,8 @@ type TtnUplink = {
 async function handleTtnMessage(
   _topic: string,
   payload: Buffer,
-  processTelemetryPayload: (data: TelemetryPayload) => Promise<void>
+  processTelemetryPayload: (data: TelemetryPayload) => Promise<void>,
+  supabase: SupabaseClient
 ) {
   let parsed: TtnUplink;
 
@@ -114,12 +117,6 @@ async function handleTtnMessage(
 
   const distanceCm = decoded.distance;
   const batteryPercent = decoded.battery;
-
-  const { createClient } = await import("@supabase/supabase-js");
-  const supabase = createClient(
-    process.env.SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
 
   const { data: bin, error: binError } = await supabase
     .from("bins")

@@ -1,9 +1,8 @@
 // One-time backfill: generate waste_records from existing telemetry_events.
 // Run from services/mqtt-bridge: npx tsx scripts/backfill-waste.ts
-// Uses SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY from the bridge .env.
+// Uses SUPABASE_URL + SUPABASE_SECRET_KEY from the bridge .env.
 import "dotenv/config";
-import { createClient } from "@supabase/supabase-js";
-import WebSocket from "ws";
+import { createSupabaseServiceClient } from "../src/supabase-client";
 import {
   resolveMaterial,
   computeWasteImpact,
@@ -11,11 +10,7 @@ import {
   type MaterialConfigRow,
 } from "@sortyx/shared";
 
-const supabase = createClient(
-  process.env.SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  { realtime: { transport: WebSocket as never } }
-);
+const supabase = createSupabaseServiceClient();
 
 async function loadMaterialConfig(): Promise<Map<string, MaterialConfigRow>> {
   const { data } = await supabase

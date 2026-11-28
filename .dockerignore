@@ -6,3 +6,6 @@ dist
 .DS_Store
 apps/web
 docker
+**/.env
+**/.env.*
+**/AGENTS.md
