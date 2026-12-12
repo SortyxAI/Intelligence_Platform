@@ -10,7 +10,7 @@ import { Loader2, CheckCircle2, XCircle, MessageCircle } from "lucide-react";
 import type { Profile } from "@/lib/auth/rbac";
 import { createClient } from "@/lib/supabase/client";
 
-export function NotificationPreferences({ themed = false }: { themed?: boolean } = {}) {
+export function NotificationPreferences({ themed = true }: { themed?: boolean } = {}) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<string | null>(null);

@@ -1,12 +1,12 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Section, type HeaderTheme } from "@/components/ui/app-ui";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Key, Copy, Check, RefreshCw, Trash2, Eye, EyeOff } from "lucide-react";
 
-export function BinCredentials({ binId }: { binId: string }) {
+export function BinCredentials({ binId, theme = "indigo" }: { binId: string; theme?: HeaderTheme }) {
   const [creds, setCreds] = useState<{
     apiKey: string;
     mqttUsername: string;
@@ -55,14 +55,14 @@ export function BinCredentials({ binId }: { binId: string }) {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-lg">
-          <Key className="h-4 w-4" />
-          Authentication
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <Section
+      id="credentials"
+      title="Authentication"
+      description="API key and MQTT credentials for this bin"
+      icon={Key}
+      theme={theme}
+      contentClassName="space-y-4"
+    >
         {initialLoading ? (
           <p className="text-sm text-muted-foreground">Loading...</p>
         ) : !creds ? (
@@ -126,7 +126,6 @@ export function BinCredentials({ binId }: { binId: string }) {
             </div>
           </>
         )}
-      </CardContent>
-    </Card>
+    </Section>
   );
 }

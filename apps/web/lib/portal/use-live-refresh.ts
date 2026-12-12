@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 
 /** Supabase Realtime `in` filters accept at most 100 values. */
 const CHUNK = 100;
+const ORG_WIDE = "*";
 
 type Watch = { table: "bins" | "bin_compartments" | "telemetry_events" | "alerts" | "activity_log"; column: "id" | "bin_id" };
 
@@ -25,7 +26,8 @@ const DEFAULT_WATCH: Watch[] = [
  * events are never delivered to this browser.
  */
 export function useLiveRefresh(
-  binIds: string[],
+  /** Bins to watch, or `null` for organisation-wide (admin; Realtime still enforces RLS). */
+  binIds: string[] | null,
   opts: { onChange?: () => void; watch?: Watch[]; debounceMs?: number } = {}
 ) {
   const router = useRouter();
@@ -33,14 +35,13 @@ export function useLiveRefresh(
   const onChangeRef = useRef(opts.onChange);
   onChangeRef.current = opts.onChange;
 
-  const key = binIds.slice().sort().join(",");
+  const key = binIds === null ? ORG_WIDE : binIds.slice().sort().join(",");
   const watchKey = (opts.watch ?? DEFAULT_WATCH).map((w) => `${w.table}:${w.column}`).join("|");
   const debounceMs = opts.debounceMs ?? 800;
 
   useEffect(() => {
     setUpdatedAt(new Date());
     if (!key) return;
-    const ids = key.split(",");
     const watch = opts.watch ?? DEFAULT_WATCH;
     const supabase = createClient();
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -55,6 +56,10 @@ export function useLiveRefresh(
     };
 
     const channel = supabase.channel(`portal-live-${Math.random().toString(36).slice(2)}`);
+    if (key === ORG_WIDE) {
+      for (const w of watch) channel.on("postgres_changes", { event: "*", schema: "public", table: w.table }, fire);
+    }
+    const ids = key === ORG_WIDE ? [] : key.split(",");
     for (let i = 0; i < ids.length; i += CHUNK) {
       const filter = `in.(${ids.slice(i, i + CHUNK).join(",")})`;
       for (const w of watch) {

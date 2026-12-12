@@ -1,4 +1,5 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { FULL_THRESHOLD } from "@/lib/portal/bin-status";
 import { RealtimeDashboard } from "@/components/dashboard/realtime-dashboard";
 import type { BinMapMarker } from "@/components/maps/bin-map";
 
@@ -16,8 +17,8 @@ export default async function DashboardPage() {
     supabase.from("bins").select("id, device_id, latitude, longitude, status, latest_fill_level, location_name, customers(name)"),
     supabase.from("bins").select("*", { count: "exact", head: true }).not("api_key", "is", null),
     supabase.from("alerts").select("*", { count: "exact", head: true }).is("resolved_at", null),
-    supabase.from("alerts").select("id, alert_type, severity, message, created_at, acknowledged_at, resolved_at, bins(device_id)").is("resolved_at", null).order("created_at", { ascending: false }).limit(5),
-    supabase.from("activity_log").select("id, action, details, created_at, bins(device_id)").order("created_at", { ascending: false }).limit(8),
+    supabase.from("alerts").select("id, alert_type, severity, message, created_at, acknowledged_at, resolved_at, bins(device_id)").is("resolved_at", null).order("created_at", { ascending: false }).limit(8),
+    supabase.from("activity_log").select("id, action, details, created_at, bins(device_id)").order("created_at", { ascending: false }).limit(30),
     supabase.auth.getUser(),
   ]);
 
@@ -39,7 +40,7 @@ export default async function DashboardPage() {
     }
   }
 
-  const fullBins = bins?.filter((b) => (b.latest_fill_level ?? 0) >= 85).length ?? 0;
+  const fullBins = bins?.filter((b) => (b.latest_fill_level ?? 0) >= FULL_THRESHOLD).length ?? 0;
   const offlineBins = (bins?.filter((b) => b.status === "offline" || b.status === "unregistered").length ?? 0);
 
   const markers = (bins ?? []).map((b) => ({
@@ -52,18 +53,6 @@ export default async function DashboardPage() {
     location_name: b.location_name,
     customer_name: ((b.customers as unknown) as { name: string } | null)?.name ?? null,
   })) as BinMapMarker[];
-
-  const binsByCustomer: { name: string; bins: string[] }[] = [];
-  const customerMap = new Map<string, string[]>();
-  for (const b of bins ?? []) {
-    const name = ((b.customers as unknown) as { name: string } | null)?.name ?? "Unassigned";
-    const list = customerMap.get(name) ?? [];
-    list.push(b.device_id);
-    customerMap.set(name, list);
-  }
-  for (const [name, binList] of Array.from(customerMap)) {
-    binsByCustomer.push({ name, bins: binList });
-  }
 
   return (
     <RealtimeDashboard
@@ -78,7 +67,6 @@ export default async function DashboardPage() {
       initialEnvKpis={initialEnvKpis}
       initialAlerts={alerts ?? []}
       initialActivity={activity ?? []}
-      initialBinsByCustomer={binsByCustomer}
     />
   );
 }

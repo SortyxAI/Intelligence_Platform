@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent } from "@/components/ui/card";
+import { FormActions, Section } from "@/components/ui/app-ui";
+import { Building2 } from "lucide-react";
 
 export type CustomerRecord = {
   id?: string;
@@ -69,9 +69,14 @@ export function CustomerForm({
   }
 
   return (
-    <Card>
-      <CardContent className="pt-6">
-        <form onSubmit={handleSubmit} className="space-y-4 max-w-lg">
+    <form onSubmit={handleSubmit} className="space-y-6">
+      <Section
+        title="Customer Details"
+        description={isEdit ? "Contact details for this customer" : "Creates the customer and their portal login"}
+        icon={Building2}
+        theme="teal"
+        contentClassName="grid gap-4 sm:grid-cols-2"
+      >
           <div className="space-y-2">
             <Label>Name *</Label>
             <Input value={name} onChange={(e) => setName(e.target.value)} required />
@@ -91,21 +96,18 @@ export function CustomerForm({
             <Label>Phone</Label>
             <Input value={phone} onChange={(e) => setPhone(e.target.value)} />
           </div>
-          <div className="space-y-2">
+          <div className="space-y-2 sm:col-span-2">
             <Label>Address</Label>
             <Input value={address} onChange={(e) => setAddress(e.target.value)} />
           </div>
-          {error && <p className="text-sm text-destructive">{error}</p>}
-          <div className="flex gap-2">
-            <Button type="submit" disabled={loading}>
-              {loading ? "Saving…" : isEdit ? "Save changes" : "Create customer"}
-            </Button>
-            <Button type="button" variant="outline" onClick={() => router.back()}>
-              Cancel
-            </Button>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
+      </Section>
+
+      <FormActions
+        error={error}
+        loading={loading}
+        submitLabel={isEdit ? "Save changes" : "Create customer"}
+        onCancel={() => router.back()}
+      />
+    </form>
   );
 }

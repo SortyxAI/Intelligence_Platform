@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/ui/app-ui";
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth/get-profile";
 import { canManageBins } from "@/lib/auth/rbac";
@@ -18,11 +19,8 @@ export default async function NewBinPage() {
   const compartmentLabelOptions = [...new Set((compartmentLabelRows ?? []).map(({ label }) => label.trim()).filter(Boolean))];
 
   return (
-    <div className="space-y-6 max-w-2xl">
-      <div>
-        <h1 className="text-3xl font-bold">Add bin</h1>
-        <p className="text-muted-foreground">Register a new smart waste bin</p>
-      </div>
+    <div className="mx-auto max-w-4xl space-y-6 animate-fade-in">
+      <PageHeader eyebrow="Fleet" title="Add bin" description="Register a new smart waste bin" />
       <BinForm
         customers={customers ?? []}
         organizationId={profile.organization_id!}

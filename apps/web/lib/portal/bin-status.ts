@@ -48,3 +48,12 @@ export const STATUS_META: Record<string, { label: string; variant: "success" | "
   maintenance: { label: "Maintenance", variant: "warning" },
   decommissioned: { label: "Decommissioned", variant: "secondary" },
 };
+
+/** Admin bin list filters: bin statuses plus derived views shared with the dashboard KPIs. */
+export const BIN_FILTERS = ["all", "full", "active", "offline", "unregistered", "maintenance", "decommissioned"] as const;
+export type BinFilter = (typeof BIN_FILTERS)[number];
+
+export function parseBinFilter(v: string | string[] | undefined | null): BinFilter {
+  const s = Array.isArray(v) ? v[0] : v;
+  return (BIN_FILTERS as readonly string[]).includes(s ?? "") ? (s as BinFilter) : "all";
+}

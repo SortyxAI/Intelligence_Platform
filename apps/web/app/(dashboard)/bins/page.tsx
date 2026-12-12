@@ -1,9 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth/get-profile";
 import { canManageBins } from "@/lib/auth/rbac";
+import { parseBinFilter } from "@/lib/portal/bin-status";
 import { BinListClient } from "@/components/bins/bin-list-client";
 
-export default async function BinsPage() {
+export default async function BinsPage({ searchParams }: { searchParams: Promise<{ filter?: string | string[] }> }) {
+  const { filter } = await searchParams;
   const supabase = await createClient();
   const profile = await getProfile();
 
@@ -35,6 +37,7 @@ export default async function BinsPage() {
       compartmentsByBin={compartmentsByBin}
       authenticatedIds={authenticatedIds}
       canManage={canManageBins(profile?.role)}
+      initialFilter={parseBinFilter(filter)}
     />
   );
 }

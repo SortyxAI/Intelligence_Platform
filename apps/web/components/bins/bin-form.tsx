@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent } from "@/components/ui/card";
+import { FormActions, Section } from "@/components/ui/app-ui";
+import { Cpu, Layers, MapPin } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -206,10 +206,9 @@ export function BinForm({
   }
 
   return (
-    <Card>
-      <CardContent className="pt-6">
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+    <form onSubmit={handleSubmit} className="space-y-6">
+      <Section title="Identity" description="Device, type and owner" icon={Cpu} theme="teal" contentClassName="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label>Device ID</Label>
               <Input value={deviceId} onChange={(e) => setDeviceId(e.target.value)} required placeholder="SRTX-007" />
@@ -219,7 +218,7 @@ export function BinForm({
               <Input value={serialNumber} onChange={(e) => setSerialNumber(e.target.value)} required placeholder="SN-XXXX-0001" />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label>Bin type</Label>
               <Select value={binType} onValueChange={changeBinType}>
@@ -249,11 +248,14 @@ export function BinForm({
               </Select>
             </div>
           </div>
-          <div className="space-y-3 rounded-md border p-4">
-            <div>
-              <h2 className="text-sm font-semibold">Compartments</h2>
-              <p className="text-xs text-muted-foreground">Choose a saved label or enter a custom one for each compartment.</p>
-            </div>
+      </Section>
+
+      <Section
+        title="Compartments"
+        description="Choose a saved label or enter a custom one for each compartment"
+        icon={Layers}
+        theme="graphite"
+      >
             <div className="grid gap-4 sm:grid-cols-2">
               {compartments.map((compartment, index) => (
                 <div key={index} className="space-y-2">
@@ -290,7 +292,10 @@ export function BinForm({
                 </div>
               ))}
             </div>
-          </div>
+      </Section>
+
+      <Section title="Location & Deployment" description="Where the bin is and how it measures fill" icon={MapPin} theme="indigo" contentClassName="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-2">
             <Label>Location name</Label>
             <Input value={locationName} onChange={(e) => setLocationName(e.target.value)} />
@@ -304,6 +309,7 @@ export function BinForm({
             <Input type="number" min="1" max="500" value={binHeight} onChange={(e) => setBinHeight(Number(e.target.value))} required />
             <p className="text-xs text-muted-foreground">Used to calculate fill level from distance sensors (e.g., TTN LoRaWAN)</p>
           </div>
+          </div>
           <div className="space-y-2">
             <Label>GPS location</Label>
             <p className="text-xs text-muted-foreground">
@@ -311,10 +317,14 @@ export function BinForm({
             </p>
             <LocationPicker lat={lat} lng={lng} onChange={(la, ln) => { setLat(la); setLng(ln); }} />
           </div>
-          {error && <p className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" disabled={loading}>{loading ? "Saving..." : isEdit ? "Save changes" : "Create bin"}</Button>
-        </form>
-      </CardContent>
-    </Card>
+      </Section>
+
+      <FormActions
+        error={error}
+        loading={loading}
+        submitLabel={isEdit ? "Save changes" : "Create bin"}
+        onCancel={() => router.back()}
+      />
+    </form>
   );
 }

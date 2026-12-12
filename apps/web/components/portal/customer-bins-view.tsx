@@ -40,6 +40,7 @@ import {
   PageHeader,
   Section,
   Segmented,
+  StatusPill,
   TONES,
   fillTone,
   headerTheme,
@@ -321,14 +322,6 @@ export function CustomerBinsView({
  * Bin Card
  * ========================================================================= */
 
-const STATUS_DOT: Record<string, string> = {
-  active: "bg-emerald-400",
-  offline: "bg-red-400",
-  unregistered: "bg-slate-400",
-  maintenance: "bg-amber-400",
-  decommissioned: "bg-slate-500",
-};
-
 const GRID_COLS: Record<number, string> = {
   1: "grid-cols-1",
   2: "grid-cols-1 sm:grid-cols-2",
@@ -380,10 +373,7 @@ function BinCard({
         icon={Trash2}
         title={<span className="font-mono">{bin.device_id}</span>}
         badge={
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-white/90 ring-1 ring-inset ring-white/15">
-            <span className={cn("h-1.5 w-1.5 rounded-full", STATUS_DOT[bin.status] ?? "bg-slate-400")} />
-            {meta.label}
-          </span>
+          <StatusPill status={bin.status} label={meta.label} />
         }
         description={
           <span className="inline-flex items-center gap-1">

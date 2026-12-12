@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth/get-profile";
+import { PageHeader } from "@/components/ui/app-ui";
 import { RouteOptimizationClient } from "@/components/analytics/route-optimization-client";
 
 export default async function RouteOptimizationPage() {
@@ -20,12 +21,11 @@ export default async function RouteOptimizationPage() {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div>
-        <h1>Route Optimization</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Plan the most efficient collection route for your bins
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Logistics"
+        title="Route Optimization"
+        description="Plan the most efficient collection route across your fleet"
+      />
       <RouteOptimizationClient bins={(bins ?? []) as any[]} />
     </div>
   );

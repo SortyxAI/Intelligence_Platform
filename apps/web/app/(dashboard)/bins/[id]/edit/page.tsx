@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/ui/app-ui";
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth/get-profile";
 import { canManageBins } from "@/lib/auth/rbac";
@@ -25,11 +26,8 @@ export default async function EditBinPage({ params }: { params: Promise<{ id: st
   const compartmentLabelOptions = [...new Set((compartmentLabelRows ?? []).map(({ label }) => label.trim()).filter(Boolean))];
 
   return (
-    <div className="space-y-6 max-w-2xl">
-      <div>
-        <h1 className="text-3xl font-bold">Edit bin</h1>
-        <p className="text-muted-foreground">{bin.device_id}</p>
-      </div>
+    <div className="mx-auto max-w-4xl space-y-6 animate-fade-in">
+      <PageHeader eyebrow="Fleet" title="Edit bin" description={<span className="font-mono">{bin.device_id}</span>} />
       <BinForm
         customers={customers ?? []}
         organizationId={profile.organization_id!}

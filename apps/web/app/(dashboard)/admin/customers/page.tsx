@@ -3,128 +3,142 @@ import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth/get-profile";
 import { redirect } from "next/navigation";
 import { canManageBins } from "@/lib/auth/rbac";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { DeleteButton } from "@/components/ui/delete-button";
-import { Plus, Pencil, Trash2, Mail, Phone, MapPin } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { HeaderCount, PageHeader, Section, StatTile } from "@/components/ui/app-ui";
+import { headerTheme, onDarkButton } from "@/lib/ui-theme";
+import { cn } from "@/lib/utils";
+import { Building2, Mail, MapPin, Pencil, Phone, Plus, Trash2, UserX, Users } from "lucide-react";
+
+type CustomerBin = { id: string; device_id: string; latest_fill_level: number | null };
+
+const dotFor = (fill: number) => (fill >= 85 ? "bg-red-500" : fill >= 60 ? "bg-amber-500" : "bg-emerald-500");
 
 export default async function CustomersPage() {
   const profile = await getProfile();
   if (!profile || !canManageBins(profile.role)) redirect("/dashboard");
 
   const supabase = await createClient();
-  const { data: customers } = await supabase
+  const { data } = await supabase
     .from("customers")
-    .select("id, name, email, phone, address, bins(device_id)")
+    .select("id, name, email, phone, address, bins(id, device_id, latest_fill_level)")
     .order("name");
+
+  const customers = (data ?? []).map((c) => ({ ...c, bins: ((c.bins ?? []) as CustomerBin[]).slice().sort((a, b) => a.device_id.localeCompare(b.device_id)) }));
+  const assigned = customers.reduce((s, c) => s + c.bins.length, 0);
+  const withoutBins = customers.filter((c) => c.bins.length === 0).length;
+
+  const addButton = (
+    <Button asChild size="sm" className="bg-white text-slate-900 hover:bg-white/90">
+      <Link href="/admin/customers/new">
+        <Plus className="mr-1.5 h-4 w-4" />
+        Add customer
+      </Link>
+    </Button>
+  );
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1>Customers</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Manage clients who use your smart bins</p>
-        </div>
-        <Button asChild>
-          <Link href="/admin/customers/new">
-            <Plus className="mr-1.5 h-4 w-4" />
-            Add customer
-          </Link>
-        </Button>
+      <PageHeader
+        eyebrow="Administration"
+        title="Customers"
+        theme="indigo"
+        description="Manage the clients who use your smart bins and the bins assigned to them."
+        actions={addButton}
+      />
+
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+        <StatTile label="Customers" value={customers.length} icon={<Users />} tone="primary" />
+        <StatTile label="Assigned Bins" value={assigned} icon={<Trash2 />} tone="sky" href="/bins" hint="Across all customers" />
+        <StatTile label="Without Bins" value={withoutBins} icon={<UserX />} tone="amber" emphasize={withoutBins > 0} hint="Assign bins when adding or editing a bin" />
       </div>
 
-      {(customers ?? []).length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-muted">
-              <UsersIcon className="h-6 w-6 text-muted-foreground/60" />
-            </div>
-            <p className="text-sm font-medium">No customers yet</p>
-            <p className="mt-1 text-xs text-muted-foreground">Click Add customer to create one, then assign bins when adding or editing bins.</p>
-            <div className="mt-4">
+      {customers.length === 0 ? (
+        <div className="rounded-xl border bg-card card-shadow">
+          <EmptyState
+            icon={Users}
+            title="No customers yet"
+            description="Add a customer, then assign bins to them when adding or editing bins."
+            action={
               <Button asChild size="sm">
                 <Link href="/admin/customers/new">
                   <Plus className="mr-1.5 h-4 w-4" />
                   Add customer
                 </Link>
               </Button>
-            </div>
-          </CardContent>
-        </Card>
+            }
+          />
+        </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {(customers ?? []).map((c) => {
-            const binList = c.bins as { device_id: string }[];
-            return (
-              <Card key={c.id} hover>
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between">
-                    <CardTitle>{c.name}</CardTitle>
-                    <div className="flex gap-1">
-                      <Button variant="ghost" size="icon-sm" asChild>
-                        <Link href={`/admin/customers/${c.id}/edit`}>
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Link>
-                      </Button>
-                      <DeleteButton
-                        id={c.id}
-                        path="admin/customers"
-                        description={`Permanently delete ${c.name} and all ${binList.length} assigned bin${binList.length !== 1 ? "s" : ""}. All bins, compartments, telemetry, and alerts will be lost. This cannot be undone.`}
-                      />
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="text-xs space-y-2">
-                  {c.email && (
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <Mail className="h-3.5 w-3.5" />
-                      <span>{c.email}</span>
-                    </div>
+          {customers.map((c, i) => (
+            <Section
+              key={c.id}
+              title={c.name}
+              icon={<Building2 />}
+              theme={headerTheme(i)}
+              badge={<HeaderCount>{c.bins.length}</HeaderCount>}
+              description={`${c.bins.length} bin${c.bins.length !== 1 ? "s" : ""} assigned`}
+              contentClassName="flex flex-col gap-3 text-xs"
+              action={
+                <div className="flex items-center gap-1">
+                  <Button variant="ghost" size="icon-sm" asChild className={cn("h-7 w-7", onDarkButton)} aria-label={`Edit ${c.name}`}>
+                    <Link href={`/admin/customers/${c.id}/edit`}>
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                  <DeleteButton
+                    id={c.id}
+                    path="admin/customers"
+                    onDark
+                    iconOnly
+                    label={`Delete ${c.name}`}
+                    description={`Permanently delete ${c.name} and all ${c.bins.length} assigned bin${c.bins.length !== 1 ? "s" : ""}. All bins, compartments, telemetry, and alerts will be lost. This cannot be undone.`}
+                  />
+                </div>
+              }
+            >
+              <div className="space-y-1.5 text-muted-foreground">
+                <ContactRow icon={<Mail className="h-3.5 w-3.5" />} value={c.email} />
+                <ContactRow icon={<Phone className="h-3.5 w-3.5" />} value={c.phone} />
+                <ContactRow icon={<MapPin className="h-3.5 w-3.5" />} value={c.address} />
+                {!c.email && !c.phone && !c.address && <p className="italic">No contact details</p>}
+              </div>
+              <div className="border-t pt-3">
+                <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Assigned bins</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {c.bins.length === 0 ? (
+                    <span className="text-[11px] italic text-muted-foreground">None yet</span>
+                  ) : (
+                    c.bins.map((b) => (
+                      <Link
+                        key={b.id}
+                        href={`/bins/${b.id}`}
+                        title={`${b.device_id} · ${Math.round(b.latest_fill_level ?? 0)}% full`}
+                        className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2 py-0.5 font-mono text-[10px] transition-colors hover:border-primary/40 hover:text-primary"
+                      >
+                        <span className={cn("h-1.5 w-1.5 rounded-full", dotFor(b.latest_fill_level ?? 0))} />
+                        {b.device_id}
+                      </Link>
+                    ))
                   )}
-                  {c.phone && (
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <Phone className="h-3.5 w-3.5" />
-                      <span>{c.phone}</span>
-                    </div>
-                  )}
-                  {c.address && (
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <MapPin className="h-3.5 w-3.5" />
-                      <span className="truncate">{c.address}</span>
-                    </div>
-                  )}
-                  <div className="pt-2 border-t">
-                    <p className="text-[10px] text-muted-foreground mb-1.5">
-                      Assigned bins ({binList.length}):
-                    </p>
-                    <div className="flex flex-wrap gap-1">
-                      {binList.length === 0 ? (
-                        <span className="text-[10px] text-muted-foreground italic">None</span>
-                      ) : (
-                        binList.map((b) => (
-                          <Badge key={b.device_id} variant="outline" className="text-[10px] font-mono">
-                            <Trash2 className="mr-1 h-2.5 w-2.5" />
-                            {b.device_id}
-                          </Badge>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
+                </div>
+              </div>
+            </Section>
+          ))}
         </div>
       )}
     </div>
   );
 }
 
-function UsersIcon({ className }: { className?: string }) {
+function ContactRow({ icon, value }: { icon: React.ReactNode; value: string | null }) {
+  if (!value) return null;
   return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" />
-    </svg>
+    <div className="flex items-center gap-2">
+      <span className="shrink-0">{icon}</span>
+      <span className="truncate">{value}</span>
+    </div>
   );
 }

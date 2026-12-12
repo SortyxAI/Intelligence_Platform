@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/ui/app-ui";
 import { getProfile } from "@/lib/auth/get-profile";
 import { redirect } from "next/navigation";
 import { canManageBins } from "@/lib/auth/rbac";
@@ -9,11 +10,8 @@ export default async function NewCustomerPage() {
   if (!profile.organization_id) redirect("/dashboard");
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Add customer</h1>
-        <p className="text-muted-foreground">Create a client to assign bins to</p>
-      </div>
+    <div className="mx-auto max-w-3xl space-y-6 animate-fade-in">
+      <PageHeader eyebrow="Administration" title="Add customer" description="Create a client to assign bins to" />
       <CustomerForm organizationId={profile.organization_id} />
     </div>
   );

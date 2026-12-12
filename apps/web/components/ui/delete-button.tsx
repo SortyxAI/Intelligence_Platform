@@ -15,7 +15,23 @@ import {
 import { Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-export function DeleteButton({ id, path, label = "Delete", description }: { id: string; path: string; label?: string; description?: string }) {
+export function DeleteButton({
+  id,
+  path,
+  label = "Delete",
+  description,
+  onDark,
+  iconOnly,
+}: {
+  id: string;
+  path: string;
+  label?: string;
+  description?: string;
+  /** Style for placement on a dark gradient header. */
+  onDark?: boolean;
+  /** With `onDark`: hide the text label (compact card headers). */
+  iconOnly?: boolean;
+}) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
@@ -41,9 +57,21 @@ export function DeleteButton({ id, path, label = "Delete", description }: { id: 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="h-7 w-7 p-0">
-          <Trash2 className="h-3 w-3 text-destructive" />
-        </Button>
+        {onDark ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={label}
+            className={`border border-white/15 bg-white/10 text-xs text-red-200 hover:bg-red-500/25 hover:text-white focus-visible:ring-white/60 ${iconOnly ? "h-7 w-7 p-0" : "h-8 px-2.5"}`}
+          >
+            <Trash2 className={iconOnly ? "h-3.5 w-3.5" : "mr-1.5 h-3.5 w-3.5"} />
+            {!iconOnly && label}
+          </Button>
+        ) : (
+          <Button variant="outline" size="sm" className="h-7 w-7 p-0" aria-label={label}>
+            <Trash2 className="h-3 w-3 text-destructive" />
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>

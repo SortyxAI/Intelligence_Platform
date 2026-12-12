@@ -79,7 +79,7 @@ function generateInstruction(step: { maneuver: { type: string; modifier?: string
   }
 }
 
-export function RouteOptimizationClient({ bins, themed = false }: { bins: Bin[]; themed?: boolean }) {
+export function RouteOptimizationClient({ bins, themed = true }: { bins: Bin[]; themed?: boolean }) {
   const hdr = (i: number) => (themed ? themedCardHeader(i + 1) : "pb-3"); // page header is theme 0
   const card = themed ? themedCard : undefined;
   const validBins = useMemo(() => bins.filter((b) => b.latitude != null && b.longitude != null), [bins]);

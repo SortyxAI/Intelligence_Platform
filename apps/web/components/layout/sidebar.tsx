@@ -34,6 +34,7 @@ interface NavItem {
 const adminNav: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/bins", label: "Bins", icon: Trash2 },
+  { href: "/alerts", label: "Alerts", icon: Bell },
   { href: "/admin/bin-auth", label: "Bin Auth", icon: ShieldCheck },
   { href: "/analytics/route-optimization", label: "Route Optimization", icon: Route },
   { href: "/reports", label: "Reports", icon: FileText },

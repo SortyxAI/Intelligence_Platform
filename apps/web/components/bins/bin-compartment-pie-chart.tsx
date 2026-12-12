@@ -1,8 +1,8 @@
 "use client";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Section, TONES, fillTone, type HeaderTheme } from "@/components/ui/app-ui";
 import { cn } from "@/lib/utils";
-import { Layers } from "lucide-react";
+import { Gauge, Layers } from "lucide-react";
 import {
   PieChart,
   Pie,
@@ -22,18 +22,17 @@ interface Compartment {
 interface BinCompartmentPieChartProps {
   compartments: Compartment[];
   binName: string;
+  /** Header themes for the two sections, so the page keeps alternating. */
+  themes?: [HeaderTheme, HeaderTheme];
 }
 
-function getFillColor(fill: number) {
-  if (fill >= 85) return "bg-red-500";
-  if (fill >= 60) return "bg-amber-500";
-  return "bg-primary";
-}
+// Same green / amber / red bands as every other fill indicator in the app.
+const getFillColor = (fill: number) => TONES[fillTone(fill)].bar;
 
 function getFillHex(fill: number) {
   if (fill >= 85) return "#ef4444";
   if (fill >= 60) return "#f59e0b";
-  return "#6C2BD9";
+  return "#10b981";
 }
 
 function DonutGauge({ value, label, color, size = 140 }: { value: number; label: string; color: string; size?: number }) {
@@ -70,7 +69,7 @@ function DonutGauge({ value, label, color, size = 140 }: { value: number; label:
           className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none"
           style={{ width: size, height: size }}
         >
-          <span className={cn("text-xl font-bold", value >= 60 ? "text-white" : "")}>
+          <span className="text-xl font-bold tabular-nums text-foreground">
             {Math.round(value * 10) / 10}%
           </span>
           <span className="text-[10px] text-muted-foreground mt-0.5">fill</span>
@@ -83,6 +82,7 @@ function DonutGauge({ value, label, color, size = 140 }: { value: number; label:
 
 export function BinCompartmentPieChart({
   compartments,
+  themes = ["indigo", "teal"],
 }: BinCompartmentPieChartProps) {
   const hasData = compartments.length > 0;
 
@@ -97,18 +97,12 @@ export function BinCompartmentPieChart({
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
-      <Card variant="glass">
-        <CardHeader>
-          <CardTitle>Fill Levels</CardTitle>
-          {hasData ? (
-            <CardDescription>
-              Average fill: <span className="font-semibold text-foreground">{avgFill}%</span>
-            </CardDescription>
-          ) : (
-            <CardDescription>No compartment data available</CardDescription>
-          )}
-        </CardHeader>
-        <CardContent>
+      <Section
+        title="Fill Levels"
+        icon={Gauge}
+        theme={themes[0]}
+        description={hasData ? `Average fill ${avgFill}%` : "No compartment data available"}
+      >
           {hasData ? (
             <div className={cn(
               "flex flex-wrap items-center justify-center gap-6 py-4",
@@ -149,15 +143,9 @@ export function BinCompartmentPieChart({
               </p>
             </div>
           )}
-        </CardContent>
-      </Card>
+      </Section>
 
-      <Card variant="glass">
-        <CardHeader>
-          <CardTitle>Compartment Breakdown</CardTitle>
-          <CardDescription>Each compartment shown as its own bin</CardDescription>
-        </CardHeader>
-        <CardContent>
+      <Section title="Compartment Breakdown" icon={Layers} theme={themes[1]} description="Each compartment shown as its own bin">
           {hasData ? (
             <div className={cn("grid gap-6", compartments.length === 1 ? "grid-cols-1 max-w-[120px] mx-auto" : compartments.length === 2 ? "grid-cols-2" : compartments.length === 3 ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-4")}>
               {compartments.map((comp) => {
@@ -222,8 +210,7 @@ export function BinCompartmentPieChart({
               </p>
             </div>
           )}
-        </CardContent>
-      </Card>
+      </Section>
     </div>
   );
 }

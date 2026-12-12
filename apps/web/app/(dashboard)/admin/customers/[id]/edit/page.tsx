@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/ui/app-ui";
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth/get-profile";
 import { redirect, notFound } from "next/navigation";
@@ -20,11 +21,8 @@ export default async function EditCustomerPage({ params }: { params: Promise<{ i
   if (!customer) notFound();
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Edit customer</h1>
-        <p className="text-muted-foreground">{customer.name}</p>
-      </div>
+    <div className="mx-auto max-w-3xl space-y-6 animate-fade-in">
+      <PageHeader eyebrow="Administration" title="Edit customer" description={customer.name} />
       <CustomerForm
         organizationId={profile.organization_id}
         initial={customer}

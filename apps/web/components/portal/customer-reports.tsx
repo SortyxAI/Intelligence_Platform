@@ -24,7 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EnvironmentalImpact } from "@/components/environment/environmental-impact";
 import { cn } from "@/lib/utils";
-import { FULL_THRESHOLD } from "@/lib/portal/bin-status";
+import { FULL_THRESHOLD, STATUS_META } from "@/lib/portal/bin-status";
 import { FillBar, PageHeader, Section, Segmented, StatTile, onDarkButton } from "@/components/portal/portal-ui";
 
 type Period = "daily" | "weekly" | "monthly" | "custom";
@@ -53,7 +53,17 @@ function presetStart(p: Period) {
   return format(subDays(now, 7), "yyyy-MM-dd");
 }
 
-export function CustomerReports({ binCount, customerName }: { binCount: number; customerName: string | null }) {
+/** Reports page. The export API scopes the data server-side; `scope` only changes the wording. */
+export function CustomerReports({
+  binCount,
+  customerName,
+  scope = "customer",
+}: {
+  binCount: number;
+  customerName: string | null;
+  scope?: "customer" | "org";
+}) {
+  const org = scope === "org";
   const [period, setPeriod] = useState<Period>("weekly");
   const [startDate, setStartDate] = useState(presetStart("weekly"));
   const [endDate, setEndDate] = useState(today());
@@ -127,12 +137,13 @@ export function CustomerReports({ binCount, customerName }: { binCount: number; 
         eyebrow="Insights"
         title="Reports"
         theme="indigo"
-        description="Performance, alerts and environmental impact for your bins."
+        description={`Performance, alerts and environmental impact for ${org ? "every bin in your organisation" : "your bins"}.`}
         actions={
           <Badge variant="outline" className="gap-1.5 border-white/15 bg-white/10 px-2.5 py-1 text-emerald-200">
             <ShieldCheck className="h-3.5 w-3.5" />
-            {customerName ? `${customerName} · ` : ""}
-            {binCount} bin{binCount !== 1 ? "s" : ""} only
+            {org ? "Organisation · " : customerName ? `${customerName} · ` : ""}
+            {binCount} bin{binCount !== 1 ? "s" : ""}
+            {org ? "" : " only"}
           </Badge>
         }
       />
@@ -245,7 +256,7 @@ export function CustomerReports({ binCount, customerName }: { binCount: number; 
                   <tr key={r.device_id} className="border-b last:border-0 hover:bg-accent/30">
                     <td className="px-5 py-2.5 font-mono text-xs font-medium">{r.device_id}</td>
                     <td className="px-3 py-2.5 text-xs text-muted-foreground">{r.location || "—"}</td>
-                    <td className="px-3 py-2.5 text-xs capitalize">{r.status}</td>
+                    <td className="px-3 py-2.5 text-xs">{STATUS_META[r.status]?.label ?? r.status}</td>
                     <td className="px-3 py-2.5">
                       <div className="flex items-center gap-2">
                         <FillBar value={r.avg_fill_percent} className="w-24" />

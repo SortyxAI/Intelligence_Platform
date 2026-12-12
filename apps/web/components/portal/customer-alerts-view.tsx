@@ -38,7 +38,20 @@ type Sev = "all" | "critical" | "high" | "medium" | "low";
 
 const isActive = (a: AlertRow) => !a.resolved_at;
 
-export function CustomerAlertsView({ binIds, initialAlerts }: { binIds: string[]; initialAlerts: AlertRow[] }) {
+/**
+ * Alert Center. `scope="customer"` (default) is restricted to `binIds` on every read and
+ * write; `scope="org"` is the admin console view across the organisation (RLS-bounded).
+ */
+export function CustomerAlertsView({
+  binIds,
+  initialAlerts,
+  scope = "customer",
+}: {
+  binIds: string[];
+  initialAlerts: AlertRow[];
+  scope?: "customer" | "org";
+}) {
+  const org = scope === "org";
   const [alerts, setAlerts] = useState<AlertRow[]>(initialAlerts);
   const [status, setStatus] = useState<Status>("active");
   const [severity, setSeverity] = useState<Sev>("all");
@@ -51,17 +64,14 @@ export function CustomerAlertsView({ binIds, initialAlerts }: { binIds: string[]
 
   const load = useCallback(async () => {
     const supabase = createClient();
-    const { data, error } = await supabase
-      .from("alerts")
-      .select(ALERT_SELECT)
-      .in("bin_id", ids)
-      .order("created_at", { ascending: false })
-      .limit(ALERT_LIMIT);
+    let query = supabase.from("alerts").select(ALERT_SELECT);
+    if (!org) query = query.in("bin_id", ids);
+    const { data, error } = await query.order("created_at", { ascending: false }).limit(ALERT_LIMIT);
     if (!error) setAlerts((data as unknown as AlertRow[]) ?? []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ids.join(",")]);
+  }, [org, ids.join(",")]);
 
-  const { updatedAt } = useLiveRefresh(binIds, {
+  const { updatedAt } = useLiveRefresh(org ? null : binIds, {
     watch: [{ table: "alerts", column: "bin_id" }],
     onChange: load,
     debounceMs: 400,
@@ -80,7 +90,9 @@ export function CustomerAlertsView({ binIds, initialAlerts }: { binIds: string[]
         ? { acknowledged_at: now, acknowledged_by: user?.id }
         : { resolved_at: now, resolved_by: user?.id };
     // Double-scoped: the alert ids AND the customer's own bins.
-    const { error } = await supabase.from("alerts").update(patch).in("id", alertIds).in("bin_id", ids);
+    let q = supabase.from("alerts").update(patch).in("id", alertIds);
+    if (!org) q = q.in("bin_id", ids);
+    const { error } = await q;
     setBusy(false);
     if (error) {
       toast.error(`Could not ${action} alert${alertIds.length > 1 ? "s" : ""}`);
@@ -144,7 +156,11 @@ export function CustomerAlertsView({ binIds, initialAlerts }: { binIds: string[]
         eyebrow="Monitoring"
         title="Alerts"
         theme="indigo"
-        description="Alerts raised by your bins — acknowledge to signal you're on it, resolve once handled."
+        description={
+          org
+            ? "Alerts across every bin in your organisation — acknowledge to signal you're on it, resolve once handled."
+            : "Alerts raised by your bins — acknowledge to signal you're on it, resolve once handled."
+        }
         actions={<LiveIndicator updatedAt={updatedAt} />}
       />
 
@@ -257,7 +273,7 @@ export function CustomerAlertsView({ binIds, initialAlerts }: { binIds: string[]
             <EmptyState
               icon={Bell}
               title={status === "active" ? "No active alerts" : "No alerts found"}
-              description={status === "active" ? "All your bins are operating normally" : "Try different filters"}
+              description={status === "active" ? `All ${org ? "" : "your "}bins are operating normally` : "Try different filters"}
               className="py-12"
             />
           ) : (

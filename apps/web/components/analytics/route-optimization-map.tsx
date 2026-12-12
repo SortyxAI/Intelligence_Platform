@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { MapContainer, TileLayer, CircleMarker, Polyline, Popup, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import "@/lib/leaflet-setup";
+import { STATUS_META } from "@/lib/portal/bin-status";
 
 type Bin = {
   id: string;
@@ -104,7 +105,7 @@ export default function RouteOptimizationMap({
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-muted-foreground">Status:</span>
-                        <span className="capitalize">{b.status}</span>
+                        <span>{STATUS_META[b.status]?.label ?? b.status}</span>
                       </div>
                     </div>
                   </Popup>
@@ -135,7 +136,7 @@ export default function RouteOptimizationMap({
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-muted-foreground">Status:</span>
-                        <span className="capitalize">{b.status}</span>
+                        <span>{STATUS_META[b.status]?.label ?? b.status}</span>
                       </div>
                     </div>
                   </Popup>

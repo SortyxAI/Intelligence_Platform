@@ -6,6 +6,7 @@ import "leaflet/dist/leaflet.css";
 import "@/lib/leaflet-setup";
 import Link from "next/link";
 import type { BinMapMarker } from "./bin-map";
+import { STATUS_META } from "@/lib/portal/bin-status";
 
 const defaultCenter: [number, number] = [27.4728, 89.6390];
 
@@ -93,7 +94,7 @@ export default function BinMapInner({ markers }: { markers: BinMapMarker[] }) {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-muted-foreground">Status:</span>
-                    <span className="capitalize">{bin.status}</span>
+                    <span>{STATUS_META[bin.status]?.label ?? bin.status}</span>
                   </div>
                   {bin.customer_name && (
                     <p className="text-muted-foreground text-[10px]">{bin.customer_name}</p>

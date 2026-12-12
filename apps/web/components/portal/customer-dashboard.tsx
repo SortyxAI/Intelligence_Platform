@@ -29,8 +29,7 @@ import {
   Section,
   LiveIndicator,
   HeaderCount,
-  TONES,
-  fillTone,
+  FleetFillStrip,
   onDarkButton,
 } from "@/components/portal/portal-ui";
 import { ImpactPanel } from "@/components/portal/impact-panel";
@@ -141,38 +140,11 @@ export function CustomerDashboard({
         theme="indigo"
         actions={<LiveIndicator updatedAt={updatedAt} />}
       >
-        {bins.length > 0 ? (
-          <div>
-            <div className="mb-2 flex items-center justify-between text-[11px] text-white/70">
-              <span className="font-medium uppercase tracking-wide">Fleet fill levels</span>
-              <span className="hidden items-center gap-3 sm:flex">
-                <Legend tone="emerald" label="< 60%" />
-                <Legend tone="amber" label="60–84%" />
-                <Legend tone="red" label={`≥ ${FULL_THRESHOLD}%`} />
-              </span>
-            </div>
-            <div className="flex gap-1">
-              {bins.map((b) => {
-                const fill = fillOf(b);
-                return (
-                  <Link
-                    key={b.id}
-                    href={`/bins/${b.id}`}
-                    title={`${b.device_id}: ${Math.round(fill)}%`}
-                    className="group h-2.5 flex-1 overflow-hidden rounded-full bg-white/15 outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-                  >
-                    <span
-                      className={cn("block h-full rounded-full transition-all group-hover:opacity-80", TONES[fillTone(fill)].bar)}
-                      style={{ width: `${Math.max(fill, 2)}%` }}
-                    />
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          <p className="text-xs text-white/70">No bins are assigned to your account yet.</p>
-        )}
+        <FleetFillStrip
+          bins={bins.map((b) => ({ id: b.id, device_id: b.device_id, fill: fillOf(b) }))}
+          fullThreshold={FULL_THRESHOLD}
+          emptyText="No bins are assigned to your account yet."
+        />
       </PageHeader>
 
       {/* KPIs — each tile links to the view that explains it */}
@@ -347,11 +319,3 @@ export function CustomerDashboard({
   );
 }
 
-function Legend({ tone, label }: { tone: "emerald" | "amber" | "red"; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1">
-      <span className={cn("h-1.5 w-1.5 rounded-full", TONES[tone].bar)} />
-      {label}
-    </span>
-  );
-}

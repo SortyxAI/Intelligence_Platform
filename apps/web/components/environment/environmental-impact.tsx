@@ -96,7 +96,7 @@ function fmtInr(n: number): string {
   return `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-export function EnvironmentalImpact({ themed = false, themeIndex = 0 }: { themed?: boolean; themeIndex?: number } = {}) {
+export function EnvironmentalImpact({ themed = true, themeIndex = 0 }: { themed?: boolean; themeIndex?: number } = {}) {
   const [period, setPeriod] = useState<"daily" | "weekly" | "monthly">("weekly");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
