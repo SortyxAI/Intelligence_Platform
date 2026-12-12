@@ -179,7 +179,7 @@ export function BinDetailView({
     <div className="space-y-8 animate-fade-in">
       {/* Breadcrumb */}
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Link href="/bins" className="hover:text-foreground transition-colors">Bins</Link>
+        <Link href={role === "customer" ? "/portal/bins" : "/bins"} className="hover:text-foreground transition-colors">{role === "customer" ? "My Bins" : "Bins"}</Link>
         <ChevronRight className="h-3 w-3" />
         <span className="text-foreground font-medium">{b.device_id}</span>
       </div>

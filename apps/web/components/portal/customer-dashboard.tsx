@@ -1,16 +1,40 @@
 "use client";
 
 import Link from "next/link";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { useMemo, useState } from "react";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowRight,
+  Bell,
+  BellRing,
+  MapPin,
+  Radio,
+  Trash2,
+  WifiOff,
+  Clock,
+  ChevronDown,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { BinMap, type BinMapMarker } from "@/components/maps/bin-map";
 import { EmptyState } from "@/components/ui/empty-state";
-import { formatDate, formatRelativeTime, cn } from "@/lib/utils";
-import { Trash2, AlertTriangle, WifiOff, Activity, Bell, Clock, Download, CheckCircle2, XCircle } from "lucide-react";
+import { formatRelativeTime, cn } from "@/lib/utils";
 import type { Profile } from "@/lib/auth/rbac";
-import { toast } from "sonner";
-import { useState } from "react";
+import { FULL_THRESHOLD, fillOf } from "@/lib/portal/bin-status";
+import { useLiveRefresh } from "@/lib/portal/use-live-refresh";
+import {
+  PageHeader,
+  StatTile,
+  Section,
+  LiveIndicator,
+  HeaderCount,
+  TONES,
+  fillTone,
+  onDarkButton,
+} from "@/components/portal/portal-ui";
+import { ImpactPanel } from "@/components/portal/impact-panel";
+import { computeImpact, type ImpactCompartment } from "@/lib/impact/compartment-impact";
 
 type Bin = {
   id: string;
@@ -25,228 +49,309 @@ type Bin = {
   last_seen_at: string | null;
 };
 
+type BinRef = { device_id: string } | { device_id: string }[] | null;
+
 type Alert = {
   id: string;
   alert_type: string;
   severity: string;
   message: string;
   created_at: string;
-  bins: { device_id: string } | { device_id: string }[] | null;
+  bin_id: string;
+  bins: BinRef;
 };
 
-type Activity = {
+type ActivityRow = {
   id: string;
   action: string;
-  details: Record<string, unknown>;
+  details: unknown;
   created_at: string;
-  bins: { device_id: string } | { device_id: string }[] | null;
+  bin_id: string | null;
+  bins: BinRef;
 };
+
+const deviceOf = (b: BinRef) => (Array.isArray(b) ? b[0]?.device_id : b?.device_id);
+
+const SEVERITY_DOT: Record<string, string> = {
+  critical: "bg-red-500",
+  high: "bg-orange-500",
+  medium: "bg-amber-500",
+  low: "bg-sky-500",
+};
+
+const ACTIVITY_STEP = 5;
 
 export function CustomerDashboard({
   profile,
+  binIds,
   bins,
   alerts,
   activity,
   alertCount,
   fullBins,
   offlineBins,
+  compartmentsByBin,
 }: {
   profile: Profile;
+  binIds: string[];
   bins: Bin[];
   alerts: Alert[];
-  activity: Activity[];
+  activity: ActivityRow[];
   alertCount: number;
   fullBins: number;
   offlineBins: number;
+  compartmentsByBin: Record<string, ImpactCompartment[]>;
 }) {
-  const [exporting, setExporting] = useState(false);
+  const [activityShown, setActivityShown] = useState(ACTIVITY_STEP);
+  const { updatedAt } = useLiveRefresh(binIds, {
+    watch: [
+      { table: "bins", column: "id" },
+      { table: "alerts", column: "bin_id" },
+      { table: "activity_log", column: "bin_id" },
+      { table: "bin_compartments", column: "bin_id" },
+    ],
+  });
 
-  async function handleExport() {
-    setExporting(true);
-    try {
-      const res = await fetch("/api/reports/export", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ format: "csv", scope: "my-bins" }),
-      });
-      if (!res.ok) throw new Error("Export failed");
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `bins-report-${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast.success("Report downloaded");
-    } catch {
-      toast.error("Export failed");
-    }
-    setExporting(false);
-  }
+  // Customer-wide total: every bin's compartments through the shared impact engine.
+  const impact = useMemo(
+    () => computeImpact(bins.map((b) => ({ bin_type: b.bin_type, compartments: compartmentsByBin[b.id] ?? [] }))),
+    [bins, compartmentsByBin]
+  );
 
-  const avgFill = bins.length > 0
-    ? Math.round(bins.reduce((s, b) => s + (b.latest_fill_level ?? 0), 0) / bins.length)
-    : 0;
-
-  const kpis = [
-    { label: "My Bins", value: bins.length, icon: Trash2, color: "text-primary", iconBg: "bg-primary/10" },
-    { label: "Full Bins", value: fullBins, icon: AlertTriangle, color: "text-amber-600 dark:text-amber-400", iconBg: "bg-amber-50 dark:bg-amber-950/30" },
-    { label: "Active Alerts", value: alertCount, icon: Bell, color: "text-red-600 dark:text-red-400", iconBg: "bg-red-50 dark:bg-red-950/30" },
-    { label: "Offline", value: offlineBins, icon: WifiOff, color: "text-muted-foreground", iconBg: "bg-muted" },
-  ];
+  const avgFill = bins.length > 0 ? Math.round(bins.reduce((s, b) => s + fillOf(b), 0) / bins.length) : 0;
+  const onlineBins = bins.length - offlineBins;
+  const firstName = (profile.full_name ?? profile.email).split(/[\s@]/)[0];
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex items-start justify-between">
-        <div>
-          <h1>Dashboard</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Welcome back, {profile.full_name ?? profile.email}</p>
-        </div>
-      </div>
-
-      {/* Welcome summary card */}
-      <Card className="bg-gradient-to-r from-primary/5 to-transparent border-primary/10">
-        <CardContent className="p-5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-sm font-medium">Your Fleet Overview</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {bins.length} bin{bins.length !== 1 ? "s" : ""} · Average fill {avgFill}%
-                {fullBins > 0 && <span className="ml-2 text-amber-600">· {fullBins} bin{fullBins !== 1 ? "s" : ""} need attention</span>}
-              </p>
+      <PageHeader
+        eyebrow="Customer Portal"
+        title={`Welcome back, ${firstName}`}
+        description={
+          <span>
+            {bins.length} bin{bins.length !== 1 ? "s" : ""} · average fill{" "}
+            <span className="font-medium text-white tabular-nums">{avgFill}%</span>
+            {fullBins > 0 && (
+              <span className="ml-1 text-amber-300">
+                · {fullBins} need{fullBins === 1 ? "s" : ""} collection
+              </span>
+            )}
+          </span>
+        }
+        theme="indigo"
+        actions={<LiveIndicator updatedAt={updatedAt} />}
+      >
+        {bins.length > 0 ? (
+          <div>
+            <div className="mb-2 flex items-center justify-between text-[11px] text-white/70">
+              <span className="font-medium uppercase tracking-wide">Fleet fill levels</span>
+              <span className="hidden items-center gap-3 sm:flex">
+                <Legend tone="emerald" label="< 60%" />
+                <Legend tone="amber" label="60–84%" />
+                <Legend tone="red" label={`≥ ${FULL_THRESHOLD}%`} />
+              </span>
             </div>
-            <Button variant="outline" size="sm" onClick={handleExport} disabled={exporting}>
-              <Download className="mr-1.5 h-4 w-4" />
-              {exporting ? "Exporting..." : "Export"}
-            </Button>
-          </div>
-          {/* Mini fill overview */}
-          {bins.length > 0 && (
-            <div className="mt-4 flex gap-1.5">
+            <div className="flex gap-1">
               {bins.map((b) => {
-                const fill = b.latest_fill_level ?? 0;
+                const fill = fillOf(b);
                 return (
-                  <div
+                  <Link
                     key={b.id}
-                    className="flex-1 h-2 rounded-full bg-muted overflow-hidden"
+                    href={`/bins/${b.id}`}
                     title={`${b.device_id}: ${Math.round(fill)}%`}
+                    className="group h-2.5 flex-1 overflow-hidden rounded-full bg-white/15 outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                   >
-                    <div
-                      className={cn(
-                        "h-full rounded-full transition-all",
-                        fill >= 85 ? "bg-red-500" : fill >= 60 ? "bg-amber-500" : "bg-primary"
-                      )}
-                      style={{ width: `${fill}%` }}
+                    <span
+                      className={cn("block h-full rounded-full transition-all group-hover:opacity-80", TONES[fillTone(fill)].bar)}
+                      style={{ width: `${Math.max(fill, 2)}%` }}
                     />
-                  </div>
+                  </Link>
                 );
               })}
             </div>
-          )}
-        </CardContent>
-      </Card>
+          </div>
+        ) : (
+          <p className="text-xs text-white/70">No bins are assigned to your account yet.</p>
+        )}
+      </PageHeader>
 
-      <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
-        {kpis.map((k) => {
-          const Icon = k.icon;
-          return (
-            <Card key={k.label}>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-muted-foreground">{k.label}</span>
-                  <Icon className={cn("h-4 w-4", k.color)} />
-                </div>
-                <div className={cn("mt-2 text-2xl font-semibold tracking-tight", k.color)}>
-                  {k.value}
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
+      {/* KPIs — each tile links to the view that explains it */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <StatTile
+          label="My Bins"
+          value={bins.length}
+          icon={Trash2}
+          tone="primary"
+          href="/portal/bins"
+          hint={`${onlineBins} online`}
+        />
+        <StatTile
+          label="Full Bins"
+          value={fullBins}
+          icon={AlertTriangle}
+          tone="amber"
+          emphasize={fullBins > 0}
+          href="/portal/bins?view=full#full-bins"
+          hint={`Fill ≥ ${FULL_THRESHOLD}%`}
+        />
+        <StatTile
+          label="Active Alerts"
+          value={alertCount}
+          icon={Bell}
+          tone="red"
+          emphasize={alertCount > 0}
+          href="/portal/alerts"
+          hint={alertCount > 0 ? "Needs attention" : "All clear"}
+        />
+        <StatTile
+          label="Offline"
+          value={offlineBins}
+          icon={WifiOff}
+          tone="slate"
+          emphasize={offlineBins > 0}
+          href="/portal/bins?view=offline#bin-list"
+          hint="Not reporting"
+        />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Your Bins on Map</CardTitle>
-          </CardHeader>
-          <div className="relative">
+      <ImpactPanel impact={impact} theme="teal" id="impact" />
+
+      <div className="grid gap-6 lg:grid-cols-5">
+        <Section
+          className="lg:col-span-3"
+          title="Bin Locations"
+          description="Live position and fill status"
+          icon={MapPin}
+          theme="graphite"
+          contentClassName="p-0 sm:p-0"
+          action={
+            <Button variant="ghost" size="sm" asChild className={`text-xs ${onDarkButton}`}>
+              <Link href="/portal/bins">
+                All bins <ArrowRight className="ml-1 h-3.5 w-3.5" />
+              </Link>
+            </Button>
+          }
+        >
+          <div className="relative h-[420px] overflow-hidden rounded-b-xl">
             {bins.length === 0 ? (
-              <div className="flex items-center justify-center h-[300px] bg-muted/20">
+              <div className="flex h-full items-center justify-center bg-muted/20">
                 <p className="text-sm text-muted-foreground">No bins assigned yet</p>
               </div>
             ) : (
               <BinMap markers={bins as BinMapMarker[]} />
             )}
           </div>
-        </Card>
+        </Section>
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-3">
-            <div className="flex items-center gap-2">
-              <Bell className="h-4 w-4 text-muted-foreground" />
-              <CardTitle>Active Alerts</CardTitle>
-            </div>
-            <Button variant="ghost" size="sm" asChild className="text-xs">
-              <Link href="/portal/alerts">View all</Link>
+        <Section
+          className="lg:col-span-2"
+          title="Active Alerts"
+          description={alertCount > 0 ? `${alertCount} unresolved` : "Nothing needs attention"}
+          icon={BellRing}
+          theme="indigo"
+          action={
+            <Button variant="ghost" size="sm" asChild className={`text-xs ${onDarkButton}`}>
+              <Link href="/portal/alerts">
+                View all <ArrowRight className="ml-1 h-3.5 w-3.5" />
+              </Link>
             </Button>
-          </CardHeader>
-          <CardContent className="space-y-2 max-h-[300px] overflow-y-auto">
+          }
+          contentClassName="p-2 sm:p-2"
+        >
+          <div className="max-h-[404px] space-y-1 overflow-y-auto">
             {alerts.length === 0 ? (
-              <EmptyState icon={Bell} title="No active alerts" description="All bins operating normally" className="py-6" />
+              <EmptyState icon={Bell} title="No active alerts" description="All your bins are operating normally" className="py-10" />
             ) : (
               alerts.map((a) => (
-                <div key={a.id} className="rounded-lg border p-3 text-sm">
-                  <div className="flex items-start gap-3">
-                    <div className={cn("mt-0.5 h-2 w-2 shrink-0 rounded-full", a.severity === "critical" ? "bg-red-500" : "bg-amber-500")} />
-                    <div className="flex-1 min-w-0">
-                      <Badge variant="neutral" className="text-[10px] px-1.5 py-0 mb-1">
+                <Link
+                  key={a.id}
+                  href="/portal/alerts"
+                  className="flex items-start gap-3 rounded-lg p-3 transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", SEVERITY_DOT[a.severity] ?? "bg-amber-500")} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <Badge variant="neutral" className="px-1.5 py-0 text-[10px] capitalize">
                         {a.alert_type.replace(/_/g, " ")}
                       </Badge>
-                      <p className="text-xs truncate">{a.message}</p>
-                      <p className="text-[10px] text-muted-foreground mt-1">{formatRelativeTime(a.created_at)}</p>
+                      {deviceOf(a.bins) && (
+                        <span className="truncate font-mono text-[11px] text-muted-foreground">{deviceOf(a.bins)}</span>
+                      )}
                     </div>
+                    <p className="mt-1 line-clamp-2 text-xs text-foreground">{a.message}</p>
+                    <p className="mt-1 text-[10px] text-muted-foreground">{formatRelativeTime(a.created_at)}</p>
                   </div>
-                </div>
+                </Link>
               ))
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </Section>
       </div>
 
-      <Card>
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <Clock className="h-4 w-4 text-muted-foreground" />
-            <CardTitle>Recent Activity</CardTitle>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {activity.length === 0 ? (
-            <EmptyState icon={Activity} title="No activity yet" description="Activity will appear as bins interact" className="py-6" />
-          ) : (
-            <div className="space-y-3">
-              {activity.slice(0, 5).map((a) => {
-                const binDeviceId = Array.isArray(a.bins) ? a.bins[0]?.device_id : a.bins?.device_id;
+      <Section
+        title="Recent Activity"
+        description={activity.length > 0 ? `${activity.length} recent events on your bins` : "No activity yet"}
+        icon={Clock}
+        theme="teal"
+        collapsible
+        defaultOpen={false}
+        badge={
+          activity.length > 0 ? <HeaderCount>{activity.length}</HeaderCount> : null
+        }
+      >
+        {activity.length === 0 ? (
+          <EmptyState icon={Activity} title="No activity yet" description="Activity will appear as your bins report in" className="py-8" />
+        ) : (
+          <>
+            <ol className="relative space-y-1 before:absolute before:bottom-3 before:left-[15px] before:top-3 before:w-px before:bg-border">
+              {activity.slice(0, activityShown).map((a) => {
+                const device = deviceOf(a.bins);
                 return (
-                  <div key={a.id} className="flex items-start gap-3 text-sm">
-                    <div className="flex h-6 w-6 items-center justify-center rounded-full border bg-background">
-                      <Activity className="h-3 w-3 text-muted-foreground" />
-                    </div>
-                    <div className="flex-1 min-w-0">
+                  <li key={a.id} className="relative flex items-start gap-3 rounded-lg p-1.5">
+                    <span className="relative z-10 flex h-[22px] w-[22px] shrink-0 translate-x-[4px] items-center justify-center rounded-full border bg-card">
+                      <Radio className="h-3 w-3 text-muted-foreground" />
+                    </span>
+                    <div className="min-w-0 flex-1 pl-1">
                       <p className="text-xs font-medium capitalize">{a.action.replace(/_/g, " ")}</p>
-                      {binDeviceId && (
-                        <p className="text-[10px] text-muted-foreground font-mono mt-0.5">{binDeviceId}</p>
-                      )}
-                      <p className="text-[10px] text-muted-foreground mt-0.5">{formatRelativeTime(a.created_at)}</p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        {device && <span className="font-mono">{device} · </span>}
+                        {formatRelativeTime(a.created_at)}
+                      </p>
                     </div>
-                  </div>
+                  </li>
                 );
               })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+            </ol>
+            {activity.length > ACTIVITY_STEP && (
+              <div className="mt-3 flex justify-center">
+                {activityShown < activity.length ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-xs"
+                    onClick={() => setActivityShown((n) => Math.min(n + ACTIVITY_STEP * 2, activity.length))}
+                  >
+                    Show more <ChevronDown className="ml-1 h-3.5 w-3.5" />
+                  </Button>
+                ) : (
+                  <Button variant="ghost" size="sm" className="text-xs" onClick={() => setActivityShown(ACTIVITY_STEP)}>
+                    Show less
+                  </Button>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </Section>
     </div>
+  );
+}
+
+function Legend({ tone, label }: { tone: "emerald" | "amber" | "red"; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <span className={cn("h-1.5 w-1.5 rounded-full", TONES[tone].bar)} />
+      {label}
+    </span>
   );
 }

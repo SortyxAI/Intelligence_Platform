@@ -13,7 +13,7 @@ export async function DashboardShell({ children }: { children: React.ReactNode }
         <Sidebar profile={profile} />
       </div>
       <MobileHeader profile={profile} />
-      <main className="relative flex-1 overflow-y-auto pt-14 lg:pt-0">
+      <main id="app-main" className="relative flex-1 overflow-y-auto scroll-smooth pt-14 pb-20 lg:pt-0 lg:pb-0">
         <div className="relative z-10 mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">{children}</div>
       </main>
     </div>

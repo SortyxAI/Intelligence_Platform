@@ -76,10 +76,20 @@ export async function updateSession(request: NextRequest) {
       return NextResponse.redirect(url);
     }
 
-    if (role === "customer" && !path.startsWith("/portal") && path !== "/dashboard" && !path.startsWith("/bins/")) {
-      if (path.startsWith("/bins") && !path.match(/^\/bins\/[a-f0-9-]+$/)) {
+    // Customers are confined to the portal plus read-only bin detail pages
+    // (/bins/<uuid>; the page itself verifies ownership). Admin-wide pages such as
+    // /dashboard, /alerts, /reports or /analytics would expose organization data.
+    if (role === "customer") {
+      const allowed =
+        path.startsWith("/_next/") ||
+        /\.[a-z0-9]+$/i.test(path) || // static files, e.g. /firebase-messaging-sw.js
+        path === "/portal" ||
+        path.startsWith("/portal/") ||
+        /^\/bins\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(path);
+      if (!allowed) {
         const url = request.nextUrl.clone();
         url.pathname = "/portal";
+        url.search = "";
         return NextResponse.redirect(url);
       }
     }

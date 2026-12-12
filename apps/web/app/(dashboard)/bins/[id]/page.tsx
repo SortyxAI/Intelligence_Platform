@@ -10,6 +10,8 @@ export default async function BinDetailPage({ params }: { params: Promise<{ id: 
 
   const { data: bin } = await supabase.from("bins").select("*").eq("id", id).single();
   if (!bin) notFound();
+  // Defense in depth on top of RLS: a customer may only open bins assigned to them.
+  if (profile?.role === "customer" && (!profile.customer_id || bin.customer_id !== profile.customer_id)) notFound();
 
   const { data: compartments } = await supabase
     .from("bin_compartments")

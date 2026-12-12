@@ -1,42 +1,54 @@
 import { createClient } from "@/lib/supabase/server";
-import { getProfile } from "@/lib/auth/get-profile";
-import { redirect } from "next/navigation";
-import { CustomerBinsView } from "@/components/portal/customer-bins-view";
+import { requireCustomerScope, scopedIds } from "@/lib/portal/customer-scope";
+import { parseView } from "@/lib/portal/bin-status";
+import { EXPECTED_COMPARTMENT_LABELS } from "@/lib/impact/compartment-impact";
+import { CustomerBinsView, type Compartment } from "@/components/portal/customer-bins-view";
 
-export default async function PortalBinsPage() {
-  const profile = await getProfile();
-  if (!profile || profile.role !== "customer") redirect("/dashboard");
+export const dynamic = "force-dynamic";
 
+export default async function PortalBinsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { customerId, binIds } = await requireCustomerScope();
   const supabase = await createClient();
+  const sp = await searchParams;
 
-  const { data: bins } = await supabase
-    .from("bins")
-    .select("id, device_id, status, latest_fill_level, location_name, bin_type, last_seen_at")
-    .eq("customer_id", profile.customer_id)
-    .order("device_id");
+  const [binsRes, compartmentsRes] = await Promise.all([
+    customerId
+      ? supabase
+          .from("bins")
+          .select("id, device_id, status, latest_fill_level, latest_battery, location_name, bin_type, last_seen_at")
+          .eq("customer_id", customerId)
+          .order("device_id")
+      : Promise.resolve({ data: [] as never[] }),
+    // Scoped explicitly to the customer's own bins — never the whole table.
+    supabase
+      .from("bin_compartments")
+      .select("bin_id, label, current_fill_level, compartment_index, current_weight_kg, waste_count, classification")
+      .in("bin_id", scopedIds(binIds)),
+  ]);
 
-  const { data: allCompartments } = await supabase
-    .from("bin_compartments")
-    .select("bin_id, label, current_fill_level, compartment_index, current_weight_kg, waste_count");
-
-  const compartmentsByBin: Record<string, { label: string; current_fill_level: number; compartment_index: number; current_weight_kg: number; waste_count: number }[]> = {};
-  for (const c of allCompartments ?? []) {
-    if (!compartmentsByBin[c.bin_id]) compartmentsByBin[c.bin_id] = [];
-    compartmentsByBin[c.bin_id].push(c);
+  const compartmentsByBin: Record<string, Compartment[]> = {};
+  for (const c of compartmentsRes.data ?? []) {
+    (compartmentsByBin[c.bin_id] ??= []).push({
+      label: c.label,
+      compartment_index: c.compartment_index,
+      current_fill_level: Number(c.current_fill_level) || 0,
+      current_weight_kg: Number(c.current_weight_kg) || 0,
+      waste_count: c.waste_count ?? 0,
+      classification: (c.classification as Record<string, unknown> | null) ?? null,
+    });
   }
-
-  const expectedLabels: Record<string, string[]> = {
-    one: ["Recyclable"],
-    two: ["Recyclable", "Non-Recyclable"],
-    three: ["Recyclable", "Non-Recyclable", "Food Waste"],
-    four: ["Plastic", "General", "Paper", "Metal"],
-  };
 
   return (
     <CustomerBinsView
-      bins={bins ?? []}
+      binIds={binIds}
+      bins={binsRes.data ?? []}
       compartmentsByBin={compartmentsByBin}
-      expectedLabels={expectedLabels}
+      expectedLabels={EXPECTED_COMPARTMENT_LABELS}
+      initialView={parseView(sp.view)}
     />
   );
 }

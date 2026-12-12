@@ -18,6 +18,7 @@ import {
   BookOpen,
   Route,
   Settings,
+  Bell,
   LogOut,
   Menu,
 } from "lucide-react";
@@ -44,6 +45,7 @@ const adminNav: NavItem[] = [
 const customerNav: NavItem[] = [
   { href: "/portal", label: "Dashboard", icon: LayoutDashboard },
   { href: "/portal/bins", label: "My Bins", icon: Trash2 },
+  { href: "/portal/alerts", label: "Alerts", icon: Bell },
   { href: "/portal/analytics/route-optimization", label: "Route Opt.", icon: Route },
   { href: "/portal/reports", label: "Reports", icon: FileText },
   { href: "/portal/settings", label: "Settings", icon: Settings },
@@ -55,7 +57,11 @@ export function MobileHeader({ profile }: { profile: Profile }) {
   const [open, setOpen] = useState(false);
   const nav = profile.role === "customer" ? customerNav : adminNav;
 
-  const pageTitle = nav.find((n) => pathname.startsWith(n.href))?.label ?? "Sortyx";
+  // Longest matching route wins, so /portal/alerts shows "Alerts", not "Dashboard".
+  const pageTitle =
+    nav
+      .filter((n) => pathname === n.href || pathname.startsWith(n.href + "/"))
+      .sort((a, b) => b.href.length - a.href.length)[0]?.label ?? "Sortyx";
 
   function isActive(href: string) {
     if (href === "/dashboard") return pathname === href;
@@ -139,7 +145,7 @@ export function MobileHeader({ profile }: { profile: Profile }) {
         </div>
       </header>
 
-      <nav className="fixed bottom-0 left-0 right-0 z-30 flex items-center justify-around border-t bg-background/90 backdrop-blur-xl py-2 lg:hidden">
+      <nav className="fixed bottom-0 left-0 right-0 z-30 flex items-center justify-around gap-1 border-t bg-background/90 px-1 py-2 backdrop-blur-xl lg:hidden">
         {nav.map((item) => {
           const Icon = item.icon;
           const active = isActive(item.href);
@@ -147,13 +153,14 @@ export function MobileHeader({ profile }: { profile: Profile }) {
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               className={cn(
-                "flex flex-col items-center gap-0.5 px-3 py-1 rounded-md transition-colors",
+                "flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-md px-1 py-1 transition-colors",
                 active ? "text-primary" : "text-muted-foreground hover:text-foreground"
               )}
             >
               <Icon className="h-4 w-4" />
-              <span className="text-[10px] font-medium">{item.label}</span>
+              <span className="w-full truncate text-center text-[10px] font-medium">{item.label}</span>
             </Link>
           );
         })}

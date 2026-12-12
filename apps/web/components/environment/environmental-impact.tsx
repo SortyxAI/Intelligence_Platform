@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { themedCard, themedCardHeader } from "@/lib/portal/header-theme";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -95,7 +96,7 @@ function fmtInr(n: number): string {
   return `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-export function EnvironmentalImpact() {
+export function EnvironmentalImpact({ themed = false, themeIndex = 0 }: { themed?: boolean; themeIndex?: number } = {}) {
   const [period, setPeriod] = useState<"daily" | "weekly" | "monthly">("weekly");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -133,8 +134,8 @@ export function EnvironmentalImpact() {
 
   return (
     <div className="space-y-6">
-      <Card variant="glass">
-        <CardHeader>
+      <Card variant="glass" className={themed ? themedCard : undefined}>
+        <CardHeader className={themed ? themedCardHeader(themeIndex) : undefined}>
           <CardTitle className="flex items-center gap-2">
             <Leaf className="h-4 w-4 text-emerald-500" /> Environmental Impact
           </CardTitle>

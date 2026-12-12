@@ -17,6 +17,7 @@ import {
   BookOpen,
   Route,
   Settings,
+  Bell,
   LogOut,
   ChevronLeft,
   ChevronRight,
@@ -44,6 +45,7 @@ const adminNav: NavItem[] = [
 const customerNav: NavItem[] = [
   { href: "/portal", label: "Dashboard", icon: LayoutDashboard },
   { href: "/portal/bins", label: "My Bins", icon: Trash2 },
+  { href: "/portal/alerts", label: "Alerts", icon: Bell },
   { href: "/portal/analytics/route-optimization", label: "Route Optimization", icon: Route },
   { href: "/portal/reports", label: "Reports", icon: FileText },
   { href: "/portal/settings", label: "Settings", icon: Settings },
@@ -85,7 +87,12 @@ export function Sidebar({ profile }: { profile: Profile }) {
         )}
       </div>
 
-      <nav className="flex-1 space-y-0.5 p-2">
+      <nav className="flex-1 space-y-0.5 overflow-y-auto p-2" aria-label="Main navigation">
+        {!collapsed && (
+          <p className="px-2.5 pb-1.5 pt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/70">
+            {profile.role === "customer" ? "Customer Portal" : "Workspace"}
+          </p>
+        )}
         {nav.map((item) => {
           const Icon = item.icon;
           const active = isActive(item.href);
@@ -93,15 +100,19 @@ export function Sidebar({ profile }: { profile: Profile }) {
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               className={cn(
-                "flex items-center gap-2.5 rounded-md px-2.5 text-sm font-medium transition-all duration-150",
+                "relative flex items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 collapsed ? "justify-center h-9 w-10 mx-auto" : "h-9",
                 active
-                  ? "bg-primary/10 text-primary"
+                  ? "bg-primary/10 text-primary shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15)]"
                   : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
               )}
               title={collapsed ? item.label : undefined}
             >
+              {active && !collapsed && (
+                <span className="absolute -left-2 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-primary" aria-hidden />
+              )}
               <Icon className={cn("h-4 w-4 shrink-0", active && "text-primary")} />
               {!collapsed && <span className="truncate">{item.label}</span>}
             </Link>

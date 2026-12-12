@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/server";
-import { subDays, subWeeks, subMonths, parseISO } from "date-fns";
+import { resolveReportScope, isScopeError, scopeIds } from "@/lib/portal/report-scope";
+import { subDays, subWeeks, subMonths, parseISO, endOfDay } from "date-fns";
 
 function getDateRange(period: string, startDate?: string, endDate?: string) {
   if (startDate && endDate) {
-    return { start: parseISO(startDate), end: parseISO(endDate) };
+    return { start: parseISO(startDate), end: endOfDay(parseISO(endDate)) };
   }
   const end = new Date();
   let start: Date;
@@ -42,24 +43,22 @@ export async function GET(request: NextRequest) {
   const endDateParam = request.nextUrl.searchParams.get("end_date") ?? undefined;
   const { start, end } = getDateRange(period, startDateParam, endDateParam);
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("organization_id")
-    .eq("id", user.id)
-    .single();
-  if (!profile?.organization_id)
-    return NextResponse.json({ error: "No organization" }, { status: 400 });
-
   const service = await createServiceClient();
-  const { data: rows, error } = await service
+  const scope = await resolveReportScope(supabase, service, user.id);
+  if (isScopeError(scope)) return NextResponse.json({ error: scope.error }, { status: scope.status });
+
+  // Customers: strictly waste records of their own bins. Admins: their organization.
+  const base = service
     .from("waste_records")
     .select(
       "material, category, weight_kg, co2e_avoided_kg, estimated_value_inr, is_proxy, recorded_at"
     )
-    .eq("organization_id", profile.organization_id)
     .gte("recorded_at", start.toISOString())
-    .lte("recorded_at", end.toISOString())
-    .order("recorded_at", { ascending: false });
+    .lte("recorded_at", end.toISOString());
+  const { data: rows, error } = await (scope.role === "admin"
+    ? base.eq("organization_id", scope.organizationId)
+    : base.in("bin_id", scopeIds(scope))
+  ).order("recorded_at", { ascending: false });
 
   if (error)
     return NextResponse.json({ error: error.message }, { status: 500 });

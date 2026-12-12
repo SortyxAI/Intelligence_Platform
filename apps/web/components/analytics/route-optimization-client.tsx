@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { themedCard, themedCardHeader } from "@/lib/portal/header-theme";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Route, Navigation, Download, Loader2, Trash2, MapPin, ArrowRight, Clock } from "lucide-react";
@@ -78,7 +79,9 @@ function generateInstruction(step: { maneuver: { type: string; modifier?: string
   }
 }
 
-export function RouteOptimizationClient({ bins }: { bins: Bin[] }) {
+export function RouteOptimizationClient({ bins, themed = false }: { bins: Bin[]; themed?: boolean }) {
+  const hdr = (i: number) => (themed ? themedCardHeader(i + 1) : "pb-3"); // page header is theme 0
+  const card = themed ? themedCard : undefined;
   const validBins = useMemo(() => bins.filter((b) => b.latitude != null && b.longitude != null), [bins]);
   const [routeData, setRouteData] = useState<RouteData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -172,8 +175,8 @@ export function RouteOptimizationClient({ bins }: { bins: Bin[] }) {
       </div>
 
       <div className="space-y-4">
-        <Card variant="glass">
-          <CardHeader className="pb-3">
+        <Card variant="glass" className={card}>
+          <CardHeader className={hdr(0)}>
             <CardTitle className="text-sm flex items-center gap-2">
               <Route className="h-4 w-4" />
               Actions
@@ -224,8 +227,8 @@ export function RouteOptimizationClient({ bins }: { bins: Bin[] }) {
           </Card>
         )}
 
-        <Card variant="glass">
-          <CardHeader className="pb-3">
+        <Card variant="glass" className={card}>
+          <CardHeader className={hdr(1)}>
             <CardTitle className="text-sm">
               Stops ({routeData ? routeData.orderedBins.length : validBins.length})
             </CardTitle>
@@ -263,8 +266,8 @@ export function RouteOptimizationClient({ bins }: { bins: Bin[] }) {
 
         {routeData && (
           <>
-            <Card variant="glass">
-              <CardHeader className="pb-3">
+            <Card variant="glass" className={card}>
+              <CardHeader className={hdr(2)}>
                 <CardTitle className="text-sm">Route Summary</CardTitle>
               </CardHeader>
               <CardContent className="text-xs space-y-2">
@@ -289,8 +292,8 @@ export function RouteOptimizationClient({ bins }: { bins: Bin[] }) {
               </CardContent>
             </Card>
 
-            <Card variant="glass">
-              <CardHeader className="pb-3">
+            <Card variant="glass" className={card}>
+              <CardHeader className={hdr(3)}>
                 <CardTitle className="text-sm flex items-center gap-2">
                   <ArrowRight className="h-4 w-4" />
                   Directions ({routeData.legs.length} legs)

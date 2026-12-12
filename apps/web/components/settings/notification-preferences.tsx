@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { themedCard, themedCardHeader } from "@/lib/portal/header-theme";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -9,7 +10,7 @@ import { Loader2, CheckCircle2, XCircle, MessageCircle } from "lucide-react";
 import type { Profile } from "@/lib/auth/rbac";
 import { createClient } from "@/lib/supabase/client";
 
-export function NotificationPreferences() {
+export function NotificationPreferences({ themed = false }: { themed?: boolean } = {}) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<string | null>(null);
@@ -67,8 +68,8 @@ export function NotificationPreferences() {
   }
 
   return (
-    <Card variant="glass">
-      <CardHeader>
+    <Card variant="glass" className={themed ? themedCard : undefined}>
+      <CardHeader className={themed ? themedCardHeader(1) : undefined}>
         <CardTitle>Notification Preferences</CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">

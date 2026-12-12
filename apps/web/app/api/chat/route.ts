@@ -6,7 +6,10 @@ import {
   execGetTelemetry,
   execGetCustomers,
   execGetCompartments,
+  type ChatScope,
 } from "@/lib/chat/tools";
+import { getProfile } from "@/lib/auth/get-profile";
+import { getCustomerBinIds } from "@/lib/portal/customer-scope";
 
 const MODEL = "@cf/qwen/qwen3-30b-a3b-fp8";
 
@@ -31,7 +34,7 @@ function extractDeviceId(text: string): string | null {
   return m ? m[1] : null;
 }
 
-async function retrieveContext(question: string): Promise<string> {
+async function retrieveContext(question: string, scope: ChatScope): Promise<string> {
   const q = question.toLowerCase();
   const blocks: string[] = [];
 
@@ -46,30 +49,30 @@ async function retrieveContext(question: string): Promise<string> {
     }
   };
 
-  await add("Dashboard Overview", execGetDashboardStats);
+  await add(scope.role === "customer" ? "My Bins Overview" : "Dashboard Overview", () => execGetDashboardStats(scope));
 
   if (/(alert|critical|warning|criti|issue|problem)/.test(q)) {
     await add("Critical Alerts", () =>
-      execGetAlerts({ severity: "critical", resolved: false, limit: 25 }),
+      execGetAlerts(scope, { severity: "critical", resolved: false, limit: 25 }),
     );
-    await add("Unresolved Alerts", () => execGetAlerts({ resolved: false, limit: 25 }));
+    await add("Unresolved Alerts", () => execGetAlerts(scope, { resolved: false, limit: 25 }));
   }
 
   if (/(bin|full|fill|offline|maintenance|status|level)/.test(q)) {
-    await add("Bins", () => execGetBins({}));
+    await add("Bins", () => execGetBins(scope, {}));
   }
 
   if (/(customer|client|account)/.test(q)) {
-    await add("Customers", execGetCustomers);
+    await add(scope.role === "customer" ? "My Account" : "Customers", () => execGetCustomers(scope));
   }
 
   const deviceId = extractDeviceId(question);
   if (/(compartment|section|slot)/.test(q) && deviceId) {
-    await add(`Compartments (${deviceId})`, () => execGetCompartments({ bin_device_id: deviceId }));
+    await add(`Compartments (${deviceId})`, () => execGetCompartments(scope, { bin_device_id: deviceId }));
   }
   if (/(telemetry|history|sensor|reading|trend)/.test(q) && deviceId) {
     await add(`Telemetry (${deviceId})`, () =>
-      execGetTelemetry({ bin_device_id: deviceId, limit: 20 }),
+      execGetTelemetry(scope, { bin_device_id: deviceId, limit: 20 }),
     );
   }
 
@@ -97,6 +100,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Cloudflare AI not configured" }, { status: 500 });
     }
 
+    // Authenticate and resolve the data boundary before touching any data.
+    const profile = await getProfile();
+    if (!profile) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    let scope: ChatScope;
+    if (profile.role === "admin") {
+      if (!profile.organization_id) return NextResponse.json({ error: "No organization" }, { status: 400 });
+      scope = { role: "admin", organizationId: profile.organization_id };
+    } else {
+      scope = {
+        role: "customer",
+        customerId: profile.customer_id,
+        binIds: await getCustomerBinIds(profile.customer_id),
+      };
+    }
+
     const body = await request.json();
     const messages: { role: string; content: string }[] = body.messages ?? [];
     if (!messages.length) {
@@ -106,7 +124,7 @@ export async function POST(request: NextRequest) {
     const lastUser = [...messages].reverse().find((m) => m.role === "user");
     const question = lastUser?.content ?? "";
 
-    const context = await retrieveContext(question);
+    const context = await retrieveContext(question, scope);
     const prompt = buildPrompt(messages, context);
 
     const res = await fetch(
