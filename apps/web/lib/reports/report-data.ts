@@ -10,6 +10,7 @@ import {
 } from "@/lib/impact/compartment-impact";
 import { FULL_THRESHOLD, STATUS_META } from "@/lib/portal/bin-status";
 import { NO_MATCH } from "@/lib/portal/no-match";
+import { compareWasteClasses, wasteClassLabel } from "@sortyx/shared";
 
 /**
  * Builds the commercial report: one data object that the PDF, CSV and on-screen
@@ -94,6 +95,15 @@ export type ReportPeriodPoint = {
   readings: number;
 };
 
+/** Items per granular waste class (migration 019), summed over the report period. */
+export type ReportWasteClasses = {
+  /** False when the waste-class tables are not deployed (section is then omitted). */
+  available: boolean;
+  totalItems: number;
+  byClass: { code: string; label: string; items: number; sharePct: number }[];
+  byBin: { binId: string; deviceId: string; items: number; counts: Record<string, number> }[];
+};
+
 export type ReportData = {
   generatedAt: string;
   range: ReportRange & { days: number };
@@ -146,6 +156,7 @@ export type ReportData = {
   /** True when the daily series was trimmed to the last DAILY_WINDOW days of the range. */
   dailyTrimmed: boolean;
   bins: ReportBin[];
+  wasteClasses: ReportWasteClasses;
   methodology: {
     label: string;
     co2eFactor: number | null;
@@ -794,6 +805,11 @@ export async function buildReportData(
     daily,
     dailyTrimmed,
     bins: reportBins,
+    wasteClasses: await buildWasteClassSummary(
+      service,
+      bins.map((b) => ({ id: b.id, deviceId: b.device_id })),
+      range,
+    ),
     methodology: MATERIAL_CLASSES.filter((c) =>
       impact.byClass.some((x) => x.key === c.key),
     ).map((c) => ({
@@ -803,5 +819,79 @@ export async function buildReportData(
       basis: c.basis,
     })),
     truncated,
+  };
+}
+
+/**
+ * Waste-class totals for the period from bin_waste_class_daily. count_date is the
+ * device's local day, compared with the report's local start/end dates. Never throws:
+ * a missing table (migration 019 not applied) yields { available: false }.
+ */
+export async function buildWasteClassSummary(
+  service: Db,
+  bins: { id: string; deviceId: string }[],
+  range: Pick<ReportRange, "startDate" | "endDate">,
+): Promise<ReportWasteClasses> {
+  const empty: ReportWasteClasses = { available: false, totalItems: 0, byClass: [], byBin: [] };
+  if (!bins.length) return { ...empty, available: true };
+
+  const labels = new Map<string, string>();
+  const rows: { bin_id: string; waste_class: string; item_count: number }[] = [];
+  try {
+    const { data: catalog } = await service.from("waste_classes").select("code, label");
+    for (const c of (catalog ?? []) as { code: string; label: string }[]) labels.set(c.code, c.label);
+
+    const ids = bins.map((b) => b.id);
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await service
+        .from("bin_waste_class_daily")
+        .select("bin_id, waste_class, item_count")
+        .in("bin_id", ids)
+        .gte("count_date", range.startDate)
+        .lte("count_date", range.endDate)
+        .order("id", { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (error) return empty;
+      rows.push(...((data ?? []) as typeof rows));
+      if (!data || data.length < PAGE || rows.length >= MAX_TELEMETRY_ROWS) break;
+    }
+  } catch {
+    return empty;
+  }
+
+  const byClass = new Map<string, number>();
+  const perBin = new Map<string, Record<string, number>>();
+  for (const r of rows) {
+    const n = Number(r.item_count) || 0;
+    if (n <= 0) continue;
+    byClass.set(r.waste_class, (byClass.get(r.waste_class) ?? 0) + n);
+    const counts = perBin.get(r.bin_id) ?? {};
+    counts[r.waste_class] = (counts[r.waste_class] ?? 0) + n;
+    perBin.set(r.bin_id, counts);
+  }
+  const totalItems = [...byClass.values()].reduce((a, b) => a + b, 0);
+
+  return {
+    available: true,
+    totalItems,
+    byClass: [...byClass.entries()]
+      .sort((a, b) => b[1] - a[1] || compareWasteClasses(a[0], b[0]))
+      .map(([code, items]) => ({
+        code,
+        label: labels.get(code) ?? wasteClassLabel(code),
+        items,
+        sharePct: totalItems > 0 ? Math.round((items / totalItems) * 1000) / 10 : 0,
+      })),
+    byBin: bins
+      .filter((b) => perBin.has(b.id))
+      .map((b) => {
+        const counts = perBin.get(b.id)!;
+        return {
+          binId: b.id,
+          deviceId: b.deviceId,
+          items: Object.values(counts).reduce((a, c) => a + c, 0),
+          counts,
+        };
+      }),
   };
 }

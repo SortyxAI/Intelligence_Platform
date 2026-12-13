@@ -267,6 +267,23 @@ export function renderReportCsv(data: ReportData): string {
     ],
   );
 
+  const wc = data.wasteClasses;
+  if (wc?.available) {
+    add(
+      "7. Waste classes - items per material class",
+      wc.byClass.map((c) => [c.label, c.code, c.items, c.sharePct]),
+      ["Waste class", "Code", "Items", "Share (%)"],
+    );
+    if (wc.byBin.length > 0) {
+      const codes = wc.byClass.map((c) => c.code);
+      add(
+        "8. Waste classes by bin",
+        wc.byBin.map((b) => [b.deviceId, b.items, ...codes.map((c) => b.counts[c] ?? 0)]),
+        ["Device ID", "Items", ...wc.byClass.map((c) => c.label)],
+      );
+    }
+  }
+
   add(
     "Methodology - factors used",
     data.methodology.map((m) => [

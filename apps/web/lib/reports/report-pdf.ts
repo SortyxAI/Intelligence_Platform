@@ -990,6 +990,28 @@ export async function renderReportPdf(data: ReportData): Promise<ArrayBuffer> {
   }
 
   /* ---------------------------------------------------------------------------------------------
+   * 5b. Waste classes (granular material classes; omitted when not deployed)
+   * ------------------------------------------------------------------------------------------- */
+  const wc = data.wasteClasses;
+  if (wc?.available && wc.totalItems > 0) {
+    section("Waste Classes", `${intFmt(wc.totalItems)} items`, 25);
+    paragraph(
+      `${intFmt(wc.totalItems)} sorted items were classified into ${wc.byClass.length} material class${
+        wc.byClass.length === 1 ? "" : "es"
+      } in this period. "Unclassified" counts items whose AI result carried no class.`,
+    );
+    autoTable(doc, {
+      ...tableTheme,
+      startY: y,
+      head: [["Waste class", "Items", "Share"]],
+      body: wc.byClass.map((c) => [c.label, intFmt(c.items), `${c.sharePct.toLocaleString("en-IN")}%`]),
+      columnStyles: { 1: { halign: "right" }, 2: { halign: "right" } },
+      didParseCell: alignHead([1, 2]),
+    });
+    y = lastY() + 8;
+  }
+
+  /* ---------------------------------------------------------------------------------------------
    * 6. Individual bin metrics
    * ------------------------------------------------------------------------------------------- */
   if (data.bins.length) {

@@ -18,6 +18,12 @@ export const telemetryPayloadSchema = z.object({
   internetStatus: z.enum(["online", "offline"]).optional(),
   batteryPercent: z.number().min(0).max(100).optional(),
   snapshotUrl: z.string().nullable().optional(),
+  // Waste class (optional; older devices omit it). Declared as unknown on purpose: the
+  // values are sanitised by extractWasteClassSnapshot(), so a malformed waste-class block
+  // can never cause the rest of the telemetry to be rejected. See waste-class.ts.
+  wasteClass: z.unknown().optional(),
+  wasteClassDate: z.unknown().optional(),
+  wasteClassCounts: z.unknown().optional(),
   alerts: z
     .array(
       z.enum([

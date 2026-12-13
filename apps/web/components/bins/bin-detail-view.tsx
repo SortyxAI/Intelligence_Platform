@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { formatPercent, formatDate, formatRelativeTime, cn } from "@/lib/utils";
 import { BinCompartmentPieChart } from "./bin-compartment-pie-chart";
 import { BinCredentials } from "./bin-credentials";
+import { BinWasteClassPanel } from "./bin-waste-class-panel";
 import { DeleteButton } from "@/components/ui/delete-button";
 import { canManageBins } from "@/lib/auth/rbac";
 import { STATUS_META } from "@/lib/portal/bin-status";
@@ -328,6 +329,9 @@ export function BinDetailView({
           </Section>
         </div>
       )}
+
+      {/* Waste classes (granular material classes, per bin per day) */}
+      <BinWasteClassPanel binId={b.id} theme="indigo" />
 
       {/* Camera Snapshot */}
       {b.snapshot_url && (

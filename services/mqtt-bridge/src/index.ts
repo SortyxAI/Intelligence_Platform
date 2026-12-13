@@ -12,6 +12,7 @@ import {
   type MaterialConfigRow,
 } from "@sortyx/shared";
 import { startTtnClient } from "./ttn-mqtt.js";
+import { persistWasteClassCounts } from "./waste-class-sink.js";
 import { createSupabaseServiceClient } from "./supabase-client";
 
 type AlertType =
@@ -161,6 +162,15 @@ export async function processTelemetryPayload(data: TelemetryPayload) {
     .single();
 
   const telemetryEventId = insertedTelemetry?.id ?? null;
+
+  // Waste class: per-bin daily counts. Runs alongside the remaining writes and never
+  // throws, so it cannot delay or break the existing telemetry/alert flow.
+  const wasteClassWrite = persistWasteClassCounts(supabase, log, {
+    binId: bin.id,
+    deviceId: data.deviceId,
+    payload: data as Record<string, unknown>,
+    recordedAt,
+  });
 
   // Environmental Impact: derive a waste record from the dominant material + total weight.
   // Wrapped so a failure here never blocks alert generation.
@@ -323,6 +333,8 @@ export async function processTelemetryPayload(data: TelemetryPayload) {
       );
     }
   }
+
+  await wasteClassWrite;
 
   log.info({ deviceId: data.deviceId }, "Telemetry processed");
 }
