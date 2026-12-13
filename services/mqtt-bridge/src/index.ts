@@ -540,7 +540,7 @@ if (ttnEnabled) {
 
 const port = parseInt(process.env.PORT ?? "8080", 10);
 
-createServer((req, res) => {
+const healthServer = createServer((req, res) => {
   if (req.url === "/health") {
     res.writeHead(200, {
       "Content-Type": "application/json",
@@ -564,3 +564,22 @@ createServer((req, res) => {
 }).listen(port, () => {
   log.info({ port }, "Health server listening");
 });
+
+// Cloud Run and Render stop containers with SIGTERM (then SIGKILL after a grace period).
+// As PID 1, Node ignores SIGTERM unless handled, so close connections and exit cleanly.
+let shuttingDown = false;
+function shutdown(signal: NodeJS.Signals) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  log.info({ signal }, "Shutting down");
+  setTimeout(() => process.exit(0), 8000).unref();
+  const endClient = (client: mqtt.MqttClient | null) =>
+    new Promise<void>((done) => (client ? client.end(false, {}, () => done()) : done()));
+  Promise.allSettled([
+    endClient(mqttClient),
+    endClient(ttnClient),
+    new Promise<void>((done) => healthServer.close(() => done())),
+  ]).then(() => process.exit(0));
+}
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);

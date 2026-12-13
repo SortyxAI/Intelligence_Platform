@@ -1,6 +1,18 @@
+<#
+.SYNOPSIS
+  Builds, smoke-tests and deploys the Sortyx MQTT bridge to Cloud Run.
+.PARAMETER ValidateOnly
+  Check .env configuration and exit (no Docker or gcloud changes).
+.PARAMETER BuildOnly
+  Build the image and run the local smoke test, then exit (nothing is pushed or deployed).
+.PARAMETER SkipSmokeTest
+  Skip the local container smoke test before pushing.
+#>
 [CmdletBinding()]
 param(
-  [switch]$ValidateOnly
+  [switch]$ValidateOnly,
+  [switch]$BuildOnly,
+  [switch]$SkipSmokeTest
 )
 
 Set-StrictMode -Version Latest
@@ -52,6 +64,42 @@ function Invoke-Checked {
   & $Executable @Arguments
   if ($LASTEXITCODE -ne 0) {
     throw "$Executable failed with exit code $LASTEXITCODE."
+  }
+}
+
+function Test-BridgeImage {
+  param([string]$Image)
+  # Starts the image with MQTT/TTN/offline checks disabled (no external connections), waits for the
+  # image's own HEALTHCHECK to pass, then checks that SIGTERM produces a clean exit (code 0).
+  $name = "sortyx-bridge-smoke-$PID"
+  Write-Host "Smoke-testing $Image ..."
+  Invoke-Checked "docker" @(
+    "run", "--detach", "--name", $name,
+    "--health-interval=2s", "--health-start-period=1s", "--health-retries=3",
+    "--env", "MQTT_ENABLED=false", "--env", "TTN_ENABLED=false", "--env", "OFFLINE_CHECKS_ENABLED=false",
+    "--env", "SUPABASE_URL=https://example.invalid", "--env", "SUPABASE_SECRET_KEY=smoke-test",
+    $Image
+  ) | Out-Null
+  try {
+    $status = ""
+    for ($i = 0; $i -lt 30 -and $status -ne "healthy" -and $status -ne "unhealthy"; $i++) {
+      Start-Sleep -Seconds 1
+      $status = ((& docker inspect --format "{{.State.Health.Status}}" $name) | Out-String).Trim()
+    }
+    if ($status -ne "healthy") {
+      & docker logs $name 2>&1 | Write-Host
+      throw "Image smoke test failed: container health is '$status'."
+    }
+    Invoke-Checked "docker" @("stop", "--time", "15", $name) | Out-Null
+    $exitCode = ((& docker inspect --format "{{.State.ExitCode}}" $name) | Out-String).Trim()
+    if ($exitCode -ne "0") {
+      & docker logs $name 2>&1 | Write-Host
+      throw "Image smoke test failed: exit code $exitCode after SIGTERM (expected a clean shutdown)."
+    }
+    Write-Host "Smoke test passed: healthy, clean shutdown."
+  }
+  finally {
+    & docker rm --force $name 2>&1 | Out-Null
   }
 }
 
@@ -133,6 +181,19 @@ if ($ValidateOnly) {
   exit 0
 }
 
+# Build and test locally first, so a broken image never reaches Artifact Registry or Cloud Run.
+$registryHost = "$region-docker.pkg.dev"
+$imageTag = Get-ConfigValue "DEPLOY_IMAGE_TAG" (Get-Date -Format "yyyyMMddHHmmss")
+$image = "${registryHost}/${project}/${repository}/${serviceName}:${imageTag}"
+$dockerfile = Join-Path $serviceDirectory "Dockerfile"
+Invoke-Checked "docker" @("build", "--platform", "linux/amd64", "--file", $dockerfile, "--tag", $image, $repositoryRoot)
+if (-not $SkipSmokeTest) { Test-BridgeImage $image }
+
+if ($BuildOnly) {
+  Write-Host "Build complete (not pushed or deployed): $image"
+  exit 0
+}
+
 $activeAccount = Get-CheckedOutput "gcloud" @("auth", "list", "--filter=status:ACTIVE", "--format=value(account)")
 if (-not $activeAccount) { throw "Authenticate with gcloud auth login before deployment." }
 
@@ -155,13 +216,7 @@ foreach ($secretName in $secretNames) {
   Invoke-Checked "gcloud" @("secrets", "add-iam-policy-binding", $secretName, "--member=serviceAccount:$serviceAccount", "--role=roles/secretmanager.secretAccessor", "--project=$project", "--quiet")
 }
 
-$registryHost = "$region-docker.pkg.dev"
 Invoke-Checked "gcloud" @("auth", "configure-docker", $registryHost, "--quiet")
-
-$imageTag = Get-ConfigValue "DEPLOY_IMAGE_TAG" (Get-Date -Format "yyyyMMddHHmmss")
-$image = "${registryHost}/${project}/${repository}/${serviceName}:${imageTag}"
-$dockerfile = Join-Path $serviceDirectory "Dockerfile"
-Invoke-Checked "docker" @("build", "--platform", "linux/amd64", "--file", $dockerfile, "--tag", $image, $repositoryRoot)
 Invoke-Checked "docker" @("push", $image)
 
 $runtimeEnv = [System.Collections.Generic.List[string]]::new()

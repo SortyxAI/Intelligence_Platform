@@ -9,3 +9,13 @@ docker
 **/.env
 **/.env.*
 **/AGENTS.md
+# Nested build output and dependencies (patterns above only match the repo root)
+**/node_modules
+**/dist
+**/.next
+# Never send private keys to the Docker daemon
+*.pem
+**/*.pem
+# Not needed by any image built from the root context
+docs
+supabase

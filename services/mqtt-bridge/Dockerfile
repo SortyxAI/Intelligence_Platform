@@ -1,35 +1,30 @@
-FROM node:20-alpine AS builder
+# Sortyx MQTT bridge. Build from the REPOSITORY ROOT (it needs packages/shared):
+#   docker build --platform linux/amd64 -f services/mqtt-bridge/Dockerfile -t sortyx-mqtt-bridge .
+#
+# Stage 1 type-checks and bundles the bridge plus every runtime dependency into one file
+# (dist/bridge.mjs). Stage 2 ships only that file, the broker CA and Node itself.
+
+FROM node:24-alpine AS builder
 WORKDIR /workspace
 
+# Install dependencies first so this layer is cached until a package.json/lockfile changes.
 COPY package.json package-lock.json ./
-COPY packages ./packages
+COPY packages/shared/package.json ./packages/shared/package.json
 COPY services/mqtt-bridge/package.json ./services/mqtt-bridge/package.json
-COPY services/mqtt-bridge/tsconfig.json ./services/mqtt-bridge/tsconfig.json
+RUN npm ci --workspace=@sortyx/mqtt-bridge --include-workspace-root=false --no-audit --no-fund
+
+COPY packages/shared/src ./packages/shared/src
+COPY packages/shared/tsconfig.json ./packages/shared/tsconfig.json
+COPY services/mqtt-bridge/tsconfig.json services/mqtt-bridge/build.mjs ./services/mqtt-bridge/
 COPY services/mqtt-bridge/src ./services/mqtt-bridge/src
-
-RUN npm ci --workspace=@sortyx/mqtt-bridge --workspace=@sortyx/shared
 RUN npm run build --workspace=@sortyx/mqtt-bridge
-RUN npx esbuild services/mqtt-bridge/src/index.ts \
-  --bundle \
-  --platform=node \
-  --target=node20 \
-  --format=esm \
-  --external:@supabase/supabase-js \
-  --external:mqtt \
-  --external:pino \
-  --external:pino-pretty \
-  --external:dotenv \
-  --external:ws \
-  --outfile=/workspace/dist/bridge.mjs
-RUN npm prune --omit=dev --workspace=@sortyx/mqtt-bridge --workspace=@sortyx/shared
 
-FROM node:20-alpine AS runtime
+FROM node:24-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production \
     PORT=8080
 
-COPY --from=builder --chown=node:node /workspace/node_modules ./node_modules
-COPY --from=builder --chown=node:node /workspace/dist/bridge.mjs ./dist/bridge.mjs
+COPY --from=builder --chown=node:node /workspace/services/mqtt-bridge/dist/bridge.mjs ./dist/bridge.mjs
 COPY --chown=node:node services/mqtt-bridge/emqxsl-ca.crt ./emqxsl-ca.crt
 
 USER node
