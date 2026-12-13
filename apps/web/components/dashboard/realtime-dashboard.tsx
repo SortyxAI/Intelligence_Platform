@@ -5,6 +5,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { BinMap, type BinMapMarker } from "@/components/maps/bin-map";
+import { WasteClassPanel } from "@/components/waste-classes/waste-class-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -453,6 +454,9 @@ export function RealtimeDashboard({
           </div>
         </Section>
       </div>
+
+      {/* All bins, aggregated (RLS limits it to the admin's organisation). */}
+      <WasteClassPanel theme="indigo" />
 
       <Section
         title="Bins by Customer"

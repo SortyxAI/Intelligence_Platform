@@ -162,6 +162,21 @@ Kiosks work against both classifier versions: with the old one, every item count
 - **Switch off on a kiosk**: `WASTE_CLASS_ENABLED=false`. Telemetry then matches the
   pre-feature payload exactly.
 
+## Portal: dashboard, bin detail and reports
+
+- **Waste Classes panel** (`components/waste-classes/waste-class-panel.tsx`) is shared by the
+  main dashboard (all bins, below the Live Map) and the bin detail page (one bin). Periods:
+  Today, 7, 30, 90 days and Custom (from/to, up to 366 days; IST dates). Ranges over 92 days
+  chart per month. Data is read under RLS, so admins see their organisation and customers
+  their own bins.
+- **Reports → Bins filter**: multi-select under Period; empty = all bins. Sent as
+  `bin_ids=<uuid,uuid>` to `/api/reports/export`, which rejects any bin outside the caller's
+  scope (404) or outside the chosen customer (400). The PDF/CSV list the selected bins.
+- **PDF → Individual Bin Metrics**: each bin card now has its waste-class table (items and
+  share per class); bins without items say so. Omitted if migration 019 is not applied.
+
+No database changes beyond migration 019.
+
 ## Rollback
 
 | Layer | Action |

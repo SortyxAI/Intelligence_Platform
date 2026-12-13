@@ -33,6 +33,7 @@ import {
   onDarkButton,
 } from "@/components/portal/portal-ui";
 import { ImpactPanel } from "@/components/portal/impact-panel";
+import { WasteClassPanel } from "@/components/waste-classes/waste-class-panel";
 import { computeImpact, type ImpactCompartment } from "@/lib/impact/compartment-impact";
 
 type Bin = {
@@ -259,6 +260,9 @@ export function CustomerDashboard({
           </div>
         </Section>
       </div>
+
+      {/* All of this customer's bins, aggregated (RLS limits it to their own bins). */}
+      <WasteClassPanel theme="indigo" />
 
       <Section
         title="Recent Activity"

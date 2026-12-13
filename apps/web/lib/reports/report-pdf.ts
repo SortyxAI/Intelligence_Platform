@@ -5,6 +5,7 @@ import autoTable, { type RowInput } from "jspdf-autotable";
 import { FULL_THRESHOLD, WARN_THRESHOLD } from "@/lib/portal/bin-status";
 import type { ReportData, ReportPeriodPoint } from "./report-data";
 import { DAILY_WINDOW } from "./report-data";
+import { wasteClassLabel } from "@sortyx/shared";
 
 /* ------------------------------------------------------------------------------------------------
  * Visual system — mirrors the app: dark indigo header band, violet brand accent, the validated
@@ -234,12 +235,24 @@ export async function renderReportPdf(data: ReportData): Promise<ArrayBuffer> {
     ["Account since", dateFmt(data.organization.since)],
     [
       "Report scope",
-      data.scope.role === "admin"
-        ? data.scope.customerFilter
-          ? "Customer (filtered)"
-          : "Entire organisation"
-        : "Customer account",
+      data.scope.binFilter
+        ? `Selected bins (${intFmt(data.scope.binFilter.length)})`
+        : data.scope.role === "admin"
+          ? data.scope.customerFilter
+            ? "Customer (filtered)"
+            : "Entire organisation"
+          : "Customer account",
     ],
+    ...(data.scope.binFilter
+      ? ([
+          [
+            "Bins selected",
+            data.scope.binFilter.length > 8
+              ? `${data.scope.binFilter.slice(0, 8).join(", ")} +${data.scope.binFilter.length - 8} more`
+              : data.scope.binFilter.join(", ") || "-",
+          ],
+        ] as [string, string][])
+      : []),
     ["Reporting period", periodText],
     [
       "Days covered",
@@ -1016,9 +1029,28 @@ export async function renderReportPdf(data: ReportData): Promise<ArrayBuffer> {
    * ------------------------------------------------------------------------------------------- */
   if (data.bins.length) {
     section("Individual Bin Metrics", periodText, 70);
+    const wcAvailable = !!data.wasteClasses?.available;
+    const wcByBin = new Map(
+      (data.wasteClasses?.byBin ?? []).map((w) => [w.binId, w]),
+    );
+    const wcLabel = new Map(
+      (data.wasteClasses?.byClass ?? []).map((c) => [c.code, c.label]),
+    );
+    const WC_PER_ROW = 3;
     for (const b of data.bins) {
       const compH = 9 + b.compartments.length * 6;
-      ensure(36 + compH);
+      const binWc = wcByBin.get(b.id);
+      const wcEntries = binWc
+        ? Object.entries(binWc.counts)
+            .filter(([, n]) => n > 0)
+            .sort((x, z) => z[1] - x[1] || x[0].localeCompare(z[0]))
+        : [];
+      const wcH = !wcAvailable
+        ? 0
+        : wcEntries.length
+          ? 9 + Math.ceil(wcEntries.length / WC_PER_ROW) * 6
+          : 6;
+      ensure(36 + compH + wcH);
       // card header
       doc.setFillColor(...C.band);
       doc.roundedRect(M, y, CONTENT_W, 9, 1.5, 1.5, "F");
@@ -1101,6 +1133,54 @@ export async function renderReportPdf(data: ReportData): Promise<ArrayBuffer> {
           didParseCell: alignHead([2, 3, 4]),
         });
         y = lastY() + 2;
+      }
+      // Bin-level waste classes: items per class in the period, three classes per row.
+      if (wcAvailable && binWc && wcEntries.length) {
+        const total = binWc.items;
+        const cells = wcEntries.map(([code, n]) => [
+          wcLabel.get(code) ?? wasteClassLabel(code),
+          `${intFmt(n)}  (${total > 0 ? Math.round((n / total) * 100) : 0}%)`,
+        ]);
+        const body: string[][] = [];
+        for (let i = 0; i < cells.length; i += WC_PER_ROW) {
+          const row: string[] = [];
+          for (let j = 0; j < WC_PER_ROW; j++) row.push(...(cells[i + j] ?? ["", ""]));
+          body.push(row);
+        }
+        autoTable(doc, {
+          ...tableTheme,
+          startY: y,
+          head: [
+            [
+              {
+                content: `Waste classes  ·  ${intFmt(total)} item${total === 1 ? "" : "s"} sorted`,
+                colSpan: WC_PER_ROW * 2,
+              },
+            ],
+          ],
+          body,
+          styles: { ...tableTheme.styles, fontSize: 7.3, cellPadding: 1.3 },
+          headStyles: {
+            fillColor: C.rule,
+            textColor: C.ink,
+            fontStyle: "bold",
+            fontSize: 7,
+          },
+          // Equal-width groups: class name + right-aligned count.
+          columnStyles: Object.fromEntries(
+            Array.from({ length: WC_PER_ROW * 2 }, (_, i) => [
+              i,
+              i % 2
+                ? { halign: "right", fontStyle: "bold", cellWidth: 24 }
+                : { cellWidth: CONTENT_W / WC_PER_ROW - 24 },
+            ]),
+          ),
+        });
+        y = lastY() + 2;
+      } else if (wcAvailable) {
+        set(7, C.muted);
+        doc.text("Waste classes: no classified items in this period.", M, y + 3);
+        y += 5;
       }
       set(6.8, C.muted);
       doc.text(

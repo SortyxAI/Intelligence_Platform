@@ -25,6 +25,9 @@ export function renderReportCsv(data: ReportData): string {
 
   add("Sortyx Waste Intelligence & Impact Report", [
     ["Report for", data.scope.title],
+    ...(data.scope.binFilter
+      ? [["Bins selected", data.scope.binFilter.join(" ")]]
+      : []),
     ["Organisation", data.organization.name],
     ["Reporting period start", data.range.startDate],
     ["Reporting period end", data.range.endDate],

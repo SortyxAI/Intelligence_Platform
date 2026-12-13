@@ -42,6 +42,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { MultiSelect } from "@/components/ui/multi-select";
 import { cn } from "@/lib/utils";
 import { FULL_THRESHOLD } from "@/lib/portal/bin-status";
 import { formatInr, formatKg } from "@/lib/impact/compartment-impact";
@@ -80,12 +81,19 @@ const REPORT_SECTIONS = [
   "Bin register - locations & customers",
   "Fleet trends - fill now, monthly & daily",
   "Alerts & service performance",
-  "Individual bin metrics & compartments",
+  "Individual bin metrics, compartments & waste classes",
   "Methodology & factors",
 ];
 
 const series1 = "var(--series-1)";
 const series2 = "var(--series-2)";
+
+export type ReportBinOption = {
+  id: string;
+  deviceId: string;
+  location: string | null;
+  customerId: string | null;
+};
 
 /** Reports page. The export API scopes the data server-side; `scope` only changes the wording. */
 export function CustomerReports({
@@ -93,18 +101,22 @@ export function CustomerReports({
   customerName,
   scope = "customer",
   customers = [],
+  bins = [],
 }: {
   binCount: number;
   customerName: string | null;
   scope?: "customer" | "org";
   /** Admin only: customers to filter the report by. */
   customers?: { id: string; name: string }[];
+  /** Bins the user can report on, for the bin filter (none selected → all bins). */
+  bins?: ReportBinOption[];
 }) {
   const org = scope === "org";
   const [period, setPeriod] = useState<Period>("all");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [customerId, setCustomerId] = useState("all");
+  const [binIds, setBinIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState<"csv" | "pdf" | null>(null);
   const [data, setData] = useState<ReportData | null>(null);
@@ -124,9 +136,10 @@ export function CustomerReports({
         p.set("end_date", endDate);
       }
       if (org && customerId !== "all") p.set("customer_id", customerId);
+      if (binIds.length) p.set("bin_ids", binIds.join(","));
       return `/api/reports/export?${p}`;
     },
-    [period, startDate, endDate, org, customerId],
+    [period, startDate, endDate, org, customerId, binIds],
   );
 
   const load = useCallback(async () => {
@@ -147,11 +160,35 @@ export function CustomerReports({
     }
   }, [query, rangeInvalid]);
 
+  // Bins offered in the filter: the chosen customer's bins (admins), else every bin in scope.
+  const binOptions = useMemo(
+    () =>
+      bins
+        .filter((b) => !org || customerId === "all" || b.customerId === customerId)
+        .map((b) => ({ value: b.id, label: b.deviceId, hint: b.location })),
+    [bins, org, customerId],
+  );
+
+  // Changing customer drops selected bins that are not that customer's.
+  function chooseCustomer(id: string) {
+    setCustomerId(id);
+    if (id !== "all") {
+      const keep = new Set(
+        bins.filter((b) => b.customerId === id).map((b) => b.id),
+      );
+      setBinIds((cur) => cur.filter((b) => keep.has(b)));
+    }
+  }
+
   // Reload whenever the criteria change (custom dates wait for an explicit "Load").
+  // Bin picks are debounced so ticking several bins loads once.
+  const binKey = binIds.join(",");
   useEffect(() => {
-    if (period !== "custom") load();
+    if (period === "custom") return;
+    const t = setTimeout(() => load(), binKey ? 500 : 0);
+    return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [period, customerId]);
+  }, [period, customerId, binKey]);
 
   function choosePeriod(p: Period) {
     setPeriod(p);
@@ -252,7 +289,7 @@ export function CustomerReports({
 
       <Section
         title="Report Criteria"
-        description="Defaults to all data since the first reading"
+        description="Defaults to all data since the first reading, for all bins"
         icon={CalendarRange}
         theme="teal"
       >
@@ -308,10 +345,12 @@ export function CustomerReports({
               </div>
             </div>
           )}
+        </div>
+        <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
           {org && customers.length > 0 && (
             <div className="space-y-2 sm:w-64">
               <Label className="text-xs text-muted-foreground">Customer</Label>
-              <Select value={customerId} onValueChange={setCustomerId}>
+              <Select value={customerId} onValueChange={chooseCustomer}>
                 <SelectTrigger aria-label="Customer">
                   <SelectValue />
                 </SelectTrigger>
@@ -328,11 +367,25 @@ export function CustomerReports({
               </Select>
             </div>
           )}
+          <div className="space-y-2 sm:w-72">
+            <Label className="text-xs text-muted-foreground">Bins</Label>
+            <MultiSelect
+              ariaLabel="Bins"
+              noun="bin"
+              allLabel={
+                org && customerId !== "all" ? "All bins (customer)" : "All bins"
+              }
+              options={binOptions}
+              selected={binIds}
+              onChange={setBinIds}
+              disabled={binOptions.length === 0}
+            />
+          </div>
           <Button
             onClick={load}
             disabled={loading || rangeInvalid}
             variant="outline"
-            className="xl:ml-auto"
+            className="sm:ml-auto"
           >
             {loading ? (
               <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />

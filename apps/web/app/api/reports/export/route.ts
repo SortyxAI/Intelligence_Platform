@@ -13,6 +13,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_BIN_FILTER = 500;
 
 /**
  * GET /api/reports/export
@@ -20,6 +22,8 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
  *   start_date   yyyy-MM-dd  ┐ both omitted → all data from the first reading
  *   end_date     yyyy-MM-dd  ┘
  *   customer_id  admins only: limit the report to one customer's bins
+ *   bin_ids      comma-separated bin ids to limit the report to (omitted or "all" → every
+ *                bin in scope). Each id must be in the caller's scope (and the customer, if set).
  *   tz_offset    reader's minutes east of UTC (e.g. 330 for IST); default 330
  *
  * Customers are always limited to their own bins; admins to their organisation.
@@ -84,6 +88,31 @@ export async function GET(request: NextRequest) {
     customerId = c.id;
   }
 
+  // Bin filter: only bins the caller may see (scope.binIds), and of the chosen customer.
+  let binFilter: string[] | null = null;
+  const rawBins = (q.get("bin_ids") ?? "").trim();
+  if (rawBins && rawBins !== "all") {
+    const requested = [...new Set(rawBins.split(",").map((s) => s.trim()).filter(Boolean))];
+    if (requested.length > MAX_BIN_FILTER || requested.some((id) => !UUID.test(id)))
+      return NextResponse.json({ error: "Invalid bin_ids" }, { status: 400 });
+    const allowed = new Set(scope.binIds);
+    if (requested.some((id) => !allowed.has(id)))
+      return NextResponse.json({ error: "Bin not found" }, { status: 404 });
+    if (customerId) {
+      const { data } = await service
+        .from("bins")
+        .select("id")
+        .eq("customer_id", customerId)
+        .in("id", requested);
+      if ((data ?? []).length !== requested.length)
+        return NextResponse.json(
+          { error: "Selected bins do not belong to the chosen customer" },
+          { status: 400 },
+        );
+    }
+    binFilter = requested;
+  }
+
   const today = new Date(Date.now() + utcOffsetMinutes * 60_000)
     .toISOString()
     .slice(0, 10);
@@ -99,7 +128,9 @@ export async function GET(request: NextRequest) {
     range = { startDate, endDate, allTime: false, utcOffsetMinutes };
   } else {
     let ids = scope.binIds;
-    if (customerId) {
+    if (binFilter) {
+      ids = binFilter;
+    } else if (customerId) {
       const { data } = await service
         .from("bins")
         .select("id")
@@ -117,7 +148,11 @@ export async function GET(request: NextRequest) {
 
   let data;
   try {
-    data = await buildReportData(service, scope, { range, customerId });
+    data = await buildReportData(service, scope, {
+      range,
+      customerId,
+      binIds: binFilter,
+    });
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Report failed" },
@@ -144,6 +179,7 @@ export async function GET(request: NextRequest) {
         all_time: data.range.allTime,
         scope: scope.role,
         customer_id: scope.role === "customer" ? scope.customerId : customerId,
+        bin_ids: binFilter,
       },
     });
   }

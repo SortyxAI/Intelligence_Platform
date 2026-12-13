@@ -111,6 +111,8 @@ export type ReportData = {
     role: "admin" | "customer";
     title: string;
     customerFilter: string | null;
+    /** Device ids when the report was limited to selected bins; null → all bins in scope. */
+    binFilter: string[] | null;
   };
   organization: {
     name: string;
@@ -306,7 +308,12 @@ export async function earliestDataDate(
 export async function buildReportData(
   service: Db,
   scope: ReportScope,
-  opts: { range: ReportRange; customerId: string | null },
+  opts: {
+    range: ReportRange;
+    customerId: string | null;
+    /** Limit to these bins (already validated against the scope); null → all in scope. */
+    binIds?: string[] | null;
+  },
 ): Promise<ReportData> {
   const { range } = opts;
   const offset = range.utcOffsetMinutes;
@@ -320,6 +327,10 @@ export async function buildReportData(
     if (opts.customerId) binsQ = binsQ.eq("customer_id", opts.customerId);
   } else {
     binsQ = binsQ.in("id", scope.binIds.length ? scope.binIds : [NO_MATCH]);
+  }
+  if (opts.binIds) {
+    // Intersect with the scope above: never widens what the caller can see.
+    binsQ = binsQ.in("id", opts.binIds.length ? opts.binIds : [NO_MATCH]);
   }
   const { data: binRows, error: binErr } = await binsQ;
   if (binErr) throw new Error(binErr.message);
@@ -744,6 +755,7 @@ export async function buildReportData(
       role: scope.role,
       title,
       customerFilter: scope.role === "admin" ? (customer?.name ?? null) : null,
+      binFilter: opts.binIds ? bins.map((b) => b.device_id) : null,
     },
     organization: {
       name: org?.name ?? "—",
