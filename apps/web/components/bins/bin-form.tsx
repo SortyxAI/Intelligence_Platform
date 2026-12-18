@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FormActions, Section } from "@/components/ui/app-ui";
-import { Cpu, Layers, MapPin } from "lucide-react";
+import { Cpu, Layers, Lock, MapPin } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -15,7 +15,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import dynamic from "next/dynamic";
-import QRCode from "qrcode";
 
 const LocationPicker = dynamic(() => import("./location-picker"), { ssr: false });
 
@@ -39,12 +38,24 @@ export function BinForm({
   initial,
   initialCompartments = [],
   compartmentLabelOptions = [],
+  lockedCustomer,
+  afterCreateHref = "/bins/{id}",
 }: {
   customers: { id: string; name: string }[];
   organizationId: string;
   initial?: Record<string, unknown>;
   initialCompartments?: { compartment_index: number; label: string }[];
   compartmentLabelOptions?: string[];
+  /**
+   * Customer portal: the bin is always created for this customer. The field is
+   * shown read-only and the server enforces the same assignment.
+   */
+  lockedCustomer?: { id: string; name: string };
+  /**
+   * Where to go after a bin is created; `{id}` is replaced with the new bin's id.
+   * A string (not a function) so server pages can pass it to this client form.
+   */
+  afterCreateHref?: string;
 }) {
   const router = useRouter();
   const isEdit = Boolean(initial?.id);
@@ -64,7 +75,9 @@ export function BinForm({
   const [deviceId, setDeviceId] = useState((initial?.device_id as string) ?? "");
   const [serialNumber, setSerialNumber] = useState((initial?.serial_number as string) ?? "");
   const [locationName, setLocationName] = useState((initial?.location_name as string) ?? "");
-  const [customerId, setCustomerId] = useState<string>((initial?.customer_id as string) ?? UNASSIGNED_CUSTOMER);
+  const [customerId, setCustomerId] = useState<string>(
+    lockedCustomer?.id ?? (initial?.customer_id as string) ?? UNASSIGNED_CUSTOMER
+  );
   const [deploymentDate, setDeploymentDate] = useState(
     ((initial?.deployment_date as string) ?? new Date().toISOString().split("T")[0])
   );
@@ -160,48 +173,22 @@ export function BinForm({
       return;
     }
 
-    const qrDataUrl = await QRCode.toDataURL(deviceId, { width: 256 });
-
-    const { data: bin, error: insertError } = await supabase
-      .from("bins")
-      .insert({
+    const res = await fetch("/api/bins", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
         ...payload,
-        organization_id: organizationId,
-        qr_code: deviceId,
-        qr_code_url: qrDataUrl,
-        status: "unregistered",
-      })
-      .select("id")
-      .single();
-
-    if (insertError || !bin) {
-      setError(insertError?.message ?? "Failed to create bin");
-      setLoading(false);
-      return;
-    }
-
-    const { error: compartmentsError } = await supabase.from("bin_compartments").insert(
-      compartmentRows.map(({ label, compartment_index }) => ({
-        bin_id: bin.id,
-        label,
-        compartment_index,
-      }))
-    );
-    if (compartmentsError) {
-      await supabase.from("bins").delete().eq("id", bin.id);
-      setError(`Failed to save compartments: ${compartmentsError.message}`);
-      setLoading(false);
-      return;
-    }
-
-    await supabase.from("activity_log").insert({
-      organization_id: organizationId,
-      bin_id: bin.id,
-      action: "bin_created",
-      details: { device_id: deviceId },
+        compartments: compartmentRows.map(({ label }) => label),
+      }),
     });
+    const result = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+    if (!res.ok || !result.id) {
+      setError(result.error ?? "Failed to create bin");
+      setLoading(false);
+      return;
+    }
 
-    router.push(`/bins/${bin.id}`);
+    router.push(afterCreateHref.replaceAll("{id}", result.id));
     router.refresh();
   }
 
@@ -234,7 +221,25 @@ export function BinForm({
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Customer</Label>
+              <Label htmlFor="bin-customer">Customer</Label>
+              {lockedCustomer ? (
+                <div>
+                  <div className="relative">
+                  <Input
+                    id="bin-customer"
+                    value={lockedCustomer.name}
+                    readOnly
+                    disabled
+                    aria-describedby="bin-customer-hint"
+                    className="pr-9 disabled:cursor-not-allowed disabled:opacity-100 bg-muted/50"
+                  />
+                  <Lock className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  </div>
+                  <p id="bin-customer-hint" className="mt-1 text-xs text-muted-foreground">
+                    Bins you add are assigned to your account.
+                  </p>
+                </div>
+              ) : (
               <Select value={customerId} onValueChange={setCustomerId}>
                 <SelectTrigger>
                   <SelectValue placeholder="Unassigned" />
@@ -246,6 +251,7 @@ export function BinForm({
                   ))}
                 </SelectContent>
               </Select>
+              )}
             </div>
           </div>
       </Section>

@@ -303,6 +303,18 @@ html {
   text-align: center;
   box-shadow: 0 1px 3px rgb(15 23 42 / 0.3);
 }
+.bin-pin__offline {
+  position: absolute;
+  z-index: 2;
+  top: -2px;
+  left: -2px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #fff;
+  border-radius: 9999px;
+  background: #64748b;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.35);
+}
 @media (prefers-reduced-motion: reduce) {
   .bin-pin__pulse { animation: none; opacity: 0.25; }
   .bin-pin__svg { transition: none; }

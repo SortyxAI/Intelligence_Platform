@@ -1,21 +1,24 @@
 import L from "leaflet";
 import { FULL_THRESHOLD } from "@/lib/portal/bin-status";
 
-/** Status → pin colour. Same semantics the circle markers used. */
+/** Fill-level → pin colour (same bands as the fill bars across the app). */
 export const BIN_PIN_COLORS = {
-  ok: "#16a34a",
-  full: "#f59e0b",
-  offline: "#dc2626",
-  maintenance: "#7c3aed",
-  start: "#16a34a",
-  end: "#dc2626",
+  green: "#16a34a",
+  amber: "#f59e0b",
+  red: "#dc2626",
 } as const;
 
-export function binPinColor(status: string, fill: number | null): string {
-  if (status === "offline" || status === "unregistered") return BIN_PIN_COLORS.offline;
-  if ((fill ?? 0) >= FULL_THRESHOLD) return BIN_PIN_COLORS.full;
-  if (status === "maintenance") return BIN_PIN_COLORS.maintenance;
-  return BIN_PIN_COLORS.ok;
+export const FILL_WARN_THRESHOLD = 60;
+
+export function binPinColor(fill: number | null | undefined): string {
+  const f = Number(fill ?? 0) || 0;
+  if (f >= FULL_THRESHOLD) return BIN_PIN_COLORS.red;
+  if (f >= FILL_WARN_THRESHOLD) return BIN_PIN_COLORS.amber;
+  return BIN_PIN_COLORS.green;
+}
+
+export function isOfflineStatus(status: string) {
+  return status === "offline" || status === "unregistered";
 }
 
 type PinOptions = {
@@ -28,6 +31,8 @@ type PinOptions = {
   badge?: string | number;
   /** 0–100: fill level drawn inside the bin glyph. */
   fill?: number | null;
+  /** Small grey dot marking a bin that isn't reporting. */
+  offline?: boolean;
 };
 
 const cache = new Map<string, L.DivIcon>();
@@ -38,9 +43,9 @@ let seq = 0;
  * Leaflet divIcon (inline SVG), so it stays crisp at any zoom and needs no
  * image assets. Styling lives in globals.css under `.bin-pin`.
  */
-export function binPinIcon({ color, large = false, pulse = false, badge, fill }: PinOptions): L.DivIcon {
+export function binPinIcon({ color, large = false, pulse = false, badge, fill, offline = false }: PinOptions): L.DivIcon {
   const f = fill == null || Number.isNaN(fill) ? null : Math.max(0, Math.min(100, Math.round(fill)));
-  const key = `${color}|${large}|${pulse}|${badge ?? ""}|${f ?? ""}`;
+  const key = `${color}|${large}|${pulse}|${badge ?? ""}|${f ?? ""}|${offline}`;
   const hit = cache.get(key);
   if (hit) return hit;
 
@@ -80,11 +85,12 @@ export function binPinIcon({ color, large = false, pulse = false, badge, fill }:
 
   const badgeHtml =
     badge == null ? "" : `<span class="bin-pin__badge" style="border-color:${color};color:${color}">${badge}</span>`;
+  const offlineHtml = offline ? `<span class="bin-pin__offline" title="Offline"></span>` : "";
   const pulseHtml = pulse ? `<span class="bin-pin__pulse" style="background:${color}"></span>` : "";
 
   const icon = L.divIcon({
     className: "bin-pin",
-    html: `${pulseHtml}<span class="bin-pin__svg">${svg}</span>${badgeHtml}`,
+    html: `${pulseHtml}<span class="bin-pin__svg">${svg}</span>${badgeHtml}${offlineHtml}`,
     iconSize: [w, h],
     iconAnchor: [w / 2, h - 1],
     popupAnchor: [0, -h + 6],

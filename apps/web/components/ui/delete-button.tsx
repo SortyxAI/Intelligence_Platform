@@ -22,6 +22,8 @@ export function DeleteButton({
   description,
   onDark,
   iconOnly,
+  redirectTo,
+  successMessage = "Deleted successfully",
 }: {
   id: string;
   path: string;
@@ -31,6 +33,9 @@ export function DeleteButton({
   onDark?: boolean;
   /** With `onDark`: hide the text label (compact card headers). */
   iconOnly?: boolean;
+  /** Navigate here after deleting (e.g. away from the deleted item's own page). */
+  redirectTo?: string;
+  successMessage?: string;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -44,13 +49,15 @@ export function DeleteButton({
       body: JSON.stringify({ id }),
     });
     if (!res.ok) {
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       toast.error(data.error ?? "Delete failed");
       setLoading(false);
       return;
     }
-    toast.success("Deleted successfully");
+    toast.success(successMessage);
     setOpen(false);
+    setLoading(false);
+    if (redirectTo) router.push(redirectTo);
     router.refresh();
   }
 

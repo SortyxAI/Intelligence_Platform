@@ -12,12 +12,14 @@ import {
   Hash,
   LayoutGrid,
   MapPin,
+  Plus,
   Scale,
   Search,
   Trash2,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DeleteButton } from "@/components/ui/delete-button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { formatPercent, formatRelativeTime, cn } from "@/lib/utils";
@@ -92,6 +94,16 @@ export function CustomerBinsView({
 
   // Follow KPI links that land on this page with a different ?view=.
   useEffect(() => setView(initialView), [initialView]);
+
+  // Arriving at #bin-<id> (e.g. right after adding a bin): open and scroll to it.
+  useEffect(() => {
+    const id = window.location.hash.match(/^#bin-(.+)$/)?.[1];
+    if (!id || !bins.some((b) => b.id === id)) return;
+    setExpanded((prev) => new Set(prev).add(id));
+    requestAnimationFrame(() =>
+      document.getElementById(`bin-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" })
+    );
+  }, [bins]);
 
   function changeView(v: BinView) {
     setView(v);
@@ -168,6 +180,13 @@ export function CustomerBinsView({
         badge={<HeaderCount>{filtered.length}</HeaderCount>}
         action={
           <div className="flex items-center gap-2">
+            <Button size="sm" variant="ghost" asChild className={onDarkButton}>
+              <Link href="/portal/bins/new">
+                <Plus className="h-4 w-4 sm:mr-1.5" />
+                <span className="hidden sm:inline">Add bin</span>
+                <span className="sr-only sm:hidden">Add bin</span>
+              </Link>
+            </Button>
             <Button
               size="sm"
               variant="ghost"
@@ -232,10 +251,20 @@ export function CustomerBinsView({
             icon={Trash2}
             title={bins.length === 0 ? "No bins assigned" : "No bins match"}
             description={
-              bins.length === 0 ? "Contact your administrator to get bins assigned" : "Try another filter or search term"
+              bins.length === 0 ? "Add a bin to start monitoring it here" : "Try another filter or search term"
             }
             className="py-12"
           />
+          {bins.length === 0 && (
+            <div className="-mt-6 flex justify-center pb-10">
+              <Button asChild size="sm">
+                <Link href="/portal/bins/new">
+                  <Plus className="mr-1.5 h-4 w-4" />
+                  Add your first bin
+                </Link>
+              </Button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="space-y-4">
@@ -337,6 +366,15 @@ function BinCard({
                 <ExternalLink className="h-3.5 w-3.5" />
               </Link>
             </Button>
+            <DeleteButton
+              id={bin.id}
+              path="bins"
+              label={`Delete bin ${bin.device_id}`}
+              onDark
+              iconOnly
+              successMessage={`Bin ${bin.device_id} deleted`}
+              description={`Permanently delete bin ${bin.device_id} and all of its data: compartments, telemetry history, alerts, waste records and activity. This cannot be undone.`}
+            />
           </div>
         }
         contentClassName="space-y-4 bg-muted/10"

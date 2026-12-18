@@ -220,7 +220,8 @@ export function BinDetailView({
                 id={b.id}
                 path="bins"
                 onDark
-                description={`Permanently delete bin ${b.device_id} and all its compartments, telemetry history, and alerts. This cannot be undone.`}
+                redirectTo="/bins"
+                description={`Permanently delete bin ${b.device_id} and all of its data: compartments, telemetry history, alerts, waste records and activity. This cannot be undone.`}
               />
             </>
           )

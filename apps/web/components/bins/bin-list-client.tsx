@@ -328,7 +328,7 @@ export function BinListClient({
                             <DeleteButton
                               id={bin.id}
                               path="bins"
-                              description={`Permanently delete bin ${bin.device_id} and all its compartments, telemetry history, and alerts. This cannot be undone.`}
+                              description={`Permanently delete bin ${bin.device_id} and all of its data: compartments, telemetry history, alerts, waste records and activity. This cannot be undone.`}
                             />
                           </div>
                         </td>
@@ -445,7 +445,7 @@ function BinTile({
             <DeleteButton
               id={bin.id}
               path="bins"
-              description={`Permanently delete bin ${bin.device_id} and all its compartments, telemetry history, and alerts. This cannot be undone.`}
+              description={`Permanently delete bin ${bin.device_id} and all of its data: compartments, telemetry history, alerts, waste records and activity. This cannot be undone.`}
             />
           </div>
         </div>
