@@ -339,59 +339,6 @@ export function FillBar({ value, className }: { value: number; className?: strin
 }
 
 /* ----------------------------------------------------------------------------
- * Fleet fill strip — one segment per bin, for use inside a dark PageHeader.
- * ------------------------------------------------------------------------- */
-function StripLegend({ tone, label }: { tone: Tone; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1">
-      <span className={cn("h-1.5 w-1.5 rounded-full", TONES[tone].bar)} />
-      {label}
-    </span>
-  );
-}
-
-export function FleetFillStrip({
-  bins,
-  emptyText = "No bins yet.",
-  fullThreshold = 85,
-  label = "Fleet fill levels",
-}: {
-  bins: { id: string; device_id: string; fill: number }[];
-  emptyText?: string;
-  fullThreshold?: number;
-  label?: string;
-}) {
-  if (bins.length === 0) return <p className="text-xs text-white/70">{emptyText}</p>;
-  return (
-    <div>
-      <div className="mb-2 flex items-center justify-between text-[11px] text-white/70">
-        <span className="font-medium uppercase tracking-wide">{label}</span>
-        <span className="hidden items-center gap-3 sm:flex">
-          <StripLegend tone="emerald" label="< 60%" />
-          <StripLegend tone="amber" label={`60–${fullThreshold - 1}%`} />
-          <StripLegend tone="red" label={`≥ ${fullThreshold}%`} />
-        </span>
-      </div>
-      <div className="flex gap-1">
-        {bins.map((b) => (
-          <Link
-            key={b.id}
-            href={`/bins/${b.id}`}
-            title={`${b.device_id}: ${Math.round(b.fill)}%`}
-            className="group h-2.5 min-w-[3px] flex-1 overflow-hidden rounded-full bg-white/15 outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-          >
-            <span
-              className={cn("block h-full rounded-full transition-all group-hover:opacity-80", TONES[fillTone(b.fill)].bar)}
-              style={{ width: `${Math.max(b.fill, 2)}%` }}
-            />
-          </Link>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/* ----------------------------------------------------------------------------
  * Status pill — for bin status on a dark header.
  * ------------------------------------------------------------------------- */
 const STATUS_DOT: Record<string, string> = {

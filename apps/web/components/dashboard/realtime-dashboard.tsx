@@ -12,7 +12,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { formatRelativeTime, cn } from "@/lib/utils";
 import { FULL_THRESHOLD } from "@/lib/portal/bin-status";
 import {
-  FleetFillStrip,
   HeaderCount,
   LiveIndicator,
   PageHeader,
@@ -276,13 +275,7 @@ export function RealtimeDashboard({
             </Button>
           </>
         }
-      >
-        <FleetFillStrip
-          bins={bins.map((b) => ({ id: b.id, device_id: b.device_id, fill: b.latest_fill_level ?? 0 }))}
-          fullThreshold={FULL_THRESHOLD}
-          emptyText="No bins deployed yet."
-        />
-      </PageHeader>
+      />
 
       {/* KPIs — each tile links to the view that explains it */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-5">

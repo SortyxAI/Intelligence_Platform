@@ -1,28 +1,15 @@
 "use client";
 
 import { useEffect } from "react";
-import { MapContainer, TileLayer, Popup, CircleMarker, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, Popup, Marker, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import "@/lib/leaflet-setup";
 import Link from "next/link";
 import type { BinMapMarker } from "./bin-map";
-import { STATUS_META } from "@/lib/portal/bin-status";
+import { FULL_THRESHOLD, STATUS_META } from "@/lib/portal/bin-status";
+import { binPinColor, binPinIcon } from "@/lib/maps/bin-marker-icon";
 
 const defaultCenter: [number, number] = [27.4728, 89.6390];
-
-function statusColor(status: string, fill: number | null) {
-  if (status === "offline" || status === "unregistered") return "#ef4444";
-  if ((fill ?? 0) >= 85) return "#f59e0b";
-  if (status === "maintenance") return "#8b5cf6";
-  return "#22c55e";
-}
-
-function radiusByFill(fill: number | null) {
-  const f = fill ?? 0;
-  if (f >= 85) return 12;
-  if (f >= 60) return 10;
-  return 8;
-}
 
 function MapInvalidateSize() {
   const map = useMap();
@@ -68,19 +55,21 @@ export default function BinMapInner({ markers }: { markers: BinMapMarker[] }) {
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         {valid.map((bin) => {
-          const color = statusColor(bin.status, bin.latest_fill_level);
-          const r = radiusByFill(bin.latest_fill_level);
+          const fill = bin.latest_fill_level ?? 0;
+          const offline = bin.status === "offline" || bin.status === "unregistered";
+          const needsCollection = !offline && fill >= FULL_THRESHOLD;
           return (
-            <CircleMarker
+            <Marker
               key={bin.id}
-              center={[bin.latitude, bin.longitude]}
-              radius={r}
-              pathOptions={{
-                color: color,
-                fillColor: color,
-                fillOpacity: 0.7,
-                weight: 2,
-              }}
+              position={[bin.latitude, bin.longitude]}
+              title={`${bin.device_id} · ${Math.round(fill)}%`}
+              zIndexOffset={needsCollection ? 1000 : 0}
+              icon={binPinIcon({
+                color: binPinColor(bin.status, fill),
+                large: needsCollection,
+                pulse: needsCollection,
+                fill: offline ? null : fill,
+              })}
             >
               <Popup>
                 <div className="text-xs space-y-1 font-sans min-w-[140px]">
@@ -107,7 +96,7 @@ export default function BinMapInner({ markers }: { markers: BinMapMarker[] }) {
                   </Link>
                 </div>
               </Popup>
-            </CircleMarker>
+            </Marker>
           );
         })}
       </MapContainer>

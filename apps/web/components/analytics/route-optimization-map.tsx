@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect } from "react";
-import { MapContainer, TileLayer, CircleMarker, Polyline, Popup, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Polyline, Popup, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import "@/lib/leaflet-setup";
 import { STATUS_META } from "@/lib/portal/bin-status";
+import { BIN_PIN_COLORS, binPinColor, binPinIcon } from "@/lib/maps/bin-marker-icon";
 
 type Bin = {
   id: string;
@@ -34,13 +35,6 @@ function FitBounds({ points }: { points: [number, number][] }) {
     map.fitBounds(points, { padding: [50, 50], maxZoom: 15 });
   }, [map, points]);
   return null;
-}
-
-function FillColor(b: Bin) {
-  if (b.status === "offline" || b.status === "unregistered") return "#ef4444";
-  if ((b.latest_fill_level ?? 0) >= 85) return "#f59e0b";
-  if (b.status === "maintenance") return "#8b5cf6";
-  return "#22c55e";
 }
 
 export default function RouteOptimizationMap({
@@ -81,16 +75,22 @@ export default function RouteOptimizationMap({
           ? orderedStops.map((b, i) => {
               if (b.latitude == null || b.longitude == null) return null;
               return (
-                <CircleMarker
+                <Marker
                   key={b.id}
-                  center={[b.latitude, b.longitude]}
-                  radius={i === 0 || i === orderedStops.length - 1 ? 10 : 8}
-                  pathOptions={{
-                    color: i === 0 ? "#22c55e" : i === orderedStops.length - 1 ? "#ef4444" : FillColor(b),
-                    fillColor: i === 0 ? "#22c55e" : i === orderedStops.length - 1 ? "#ef4444" : FillColor(b),
-                    fillOpacity: 0.9,
-                    weight: 3,
-                  }}
+                  position={[b.latitude, b.longitude]}
+                  title={`Stop ${i + 1}: ${b.device_id}`}
+                  zIndexOffset={i === 0 || i === orderedStops.length - 1 ? 1000 : 0}
+                  icon={binPinIcon({
+                    color:
+                      i === 0
+                        ? BIN_PIN_COLORS.start
+                        : i === orderedStops.length - 1
+                          ? BIN_PIN_COLORS.end
+                          : binPinColor(b.status, b.latest_fill_level),
+                    large: i === 0 || i === orderedStops.length - 1,
+                    badge: i + 1,
+                    fill: b.latest_fill_level,
+                  })}
                 >
                   <Popup>
                     <div className="text-xs space-y-1 font-sans min-w-[160px]">
@@ -109,22 +109,17 @@ export default function RouteOptimizationMap({
                       </div>
                     </div>
                   </Popup>
-                </CircleMarker>
+                </Marker>
               );
             })
           : bins.map((b) => {
               if (b.latitude == null || b.longitude == null) return null;
               return (
-                <CircleMarker
+                <Marker
                   key={b.id}
-                  center={[b.latitude, b.longitude]}
-                  radius={6}
-                  pathOptions={{
-                    color: FillColor(b),
-                    fillColor: FillColor(b),
-                    fillOpacity: 0.7,
-                    weight: 2,
-                  }}
+                  position={[b.latitude, b.longitude]}
+                  title={`${b.device_id} · ${Math.round(b.latest_fill_level ?? 0)}%`}
+                  icon={binPinIcon({ color: binPinColor(b.status, b.latest_fill_level), fill: b.latest_fill_level })}
                 >
                   <Popup>
                     <div className="text-xs space-y-1 font-sans min-w-[140px]">
@@ -140,7 +135,7 @@ export default function RouteOptimizationMap({
                       </div>
                     </div>
                   </Popup>
-                </CircleMarker>
+                </Marker>
               );
             })}
       </MapContainer>

@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   AlertTriangle,
   BatteryMedium,
-  CheckCircle2,
   ChevronsDownUp,
   ChevronsUpDown,
   Clock,
@@ -120,10 +119,9 @@ export function CustomerBinsView({
     }));
   }
 
-  const fullBins = useMemo(() => bins.filter(isFull).sort((a, b) => fillOf(b) - fillOf(a)), [bins]);
   const counts: Record<BinView, number> = {
     all: bins.length,
-    full: fullBins.length,
+    full: bins.filter(isFull).length,
     offline: bins.filter(isOffline).length,
     online: bins.filter((b) => !isOffline(b)).length,
   };
@@ -157,65 +155,6 @@ export function CustomerBinsView({
         description={`${bins.length} bin${bins.length !== 1 ? "s" : ""} · ${totalCompartments} compartment${totalCompartments !== 1 ? "s" : ""}`}
         actions={<LiveIndicator updatedAt={updatedAt} />}
       />
-
-      {/* ── Full bins ─────────────────────────────────────────────── */}
-      <Section
-        id="full-bins"
-        title="Full Bins"
-        theme="teal"
-        description={
-          fullBins.length > 0
-            ? `${fullBins.length} bin${fullBins.length !== 1 ? "s" : ""} at or above ${FULL_THRESHOLD}% — schedule collection`
-            : `No bins at or above ${FULL_THRESHOLD}%`
-        }
-        icon={AlertTriangle}
-        className={cn(view === "full" && "ring-2 ring-amber-500/40")}
-        badge={fullBins.length > 0 ? <HeaderCount>{fullBins.length}</HeaderCount> : null}
-        contentClassName="p-2 sm:p-2"
-      >
-        {fullBins.length === 0 ? (
-          <div className="flex items-center gap-3 rounded-lg px-3 py-4 text-sm text-muted-foreground">
-            <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-            All bins have capacity available.
-          </div>
-        ) : (
-          <ul className="divide-y">
-            {fullBins.map((b) => {
-              const fill = fillOf(b);
-              const hot = getCompartments(b).filter((c) => c.current_fill_level >= FULL_THRESHOLD);
-              return (
-                <li key={b.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOne(b.id, true);
-                      document.getElementById(`bin-${b.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-                    }}
-                    className="grid w-full grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 rounded-lg px-3 py-3 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto]"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-mono text-sm font-medium">{b.device_id}</p>
-                      <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-                        <MapPin className="h-3 w-3 shrink-0" />
-                        {b.location_name ?? "No location"}
-                      </p>
-                    </div>
-                    <div className="order-last col-span-2 min-w-0 sm:order-none sm:col-span-1">
-                      <FillBar value={fill} />
-                      <p className="mt-1 truncate text-[11px] text-muted-foreground">
-                        {hot.length > 0 ? `Full: ${hot.map((c) => c.label).join(", ")}` : "Overall fill"}
-                      </p>
-                    </div>
-                    <span className={cn("text-right text-lg font-semibold tabular-nums", TONES[fillTone(fill)].text)}>
-                      {formatPercent(fill)}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Section>
 
       {/* ── Bin cards toolbar ─────────────────────────────────────── */}
       <Section

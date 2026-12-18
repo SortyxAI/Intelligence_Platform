@@ -29,7 +29,6 @@ import {
   Section,
   LiveIndicator,
   HeaderCount,
-  FleetFillStrip,
   onDarkButton,
 } from "@/components/portal/portal-ui";
 import { ImpactPanel } from "@/components/portal/impact-panel";
@@ -140,13 +139,7 @@ export function CustomerDashboard({
         }
         theme="indigo"
         actions={<LiveIndicator updatedAt={updatedAt} />}
-      >
-        <FleetFillStrip
-          bins={bins.map((b) => ({ id: b.id, device_id: b.device_id, fill: fillOf(b) }))}
-          fullThreshold={FULL_THRESHOLD}
-          emptyText="No bins are assigned to your account yet."
-        />
-      </PageHeader>
+      />
 
       {/* KPIs — each tile links to the view that explains it */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
@@ -164,7 +157,7 @@ export function CustomerDashboard({
           icon={AlertTriangle}
           tone="amber"
           emphasize={fullBins > 0}
-          href="/portal/bins?view=full#full-bins"
+          href="/portal/bins?view=full#bin-list"
           hint={`Fill ≥ ${FULL_THRESHOLD}%`}
         />
         <StatTile
