@@ -1,34 +1,52 @@
-# Bin-full email alerts (Hostinger SMTP · alerts@sortyx.com)
+# Bin alert emails (Hostinger SMTP · alerts@sortyx.com)
 
-When a bin's fill level reaches the alert level (default **90%**), the customer
-assigned to that bin receives a branded HTML email from **alerts@sortyx.com**.
+When a bin's fill level reaches one of its customer's **alert levels**, everyone on
+that customer's email recipient list gets a branded HTML email from **alerts@sortyx.com**.
 
 ```
 bridge writes bins.latest_fill_level
         │
         ▼
-Postgres trigger bins_full_email_check  (migration 020)
-  • fill ≥ threshold, customer assigned, not yet emailed this cycle
+Postgres trigger bins_full_email_check  (migrations 020 + 021)
+  • looks up the customer's alert levels (customer_alert_settings)
+  • fires when the fill reaches an enabled level above the one already emailed
   • calls the app once via pg_net (secret from Supabase Vault)
         │  POST /api/notifications/bin-full   Authorization: Bearer <secret>
         ▼
 Next.js route on Vercel (Node runtime)
-  • re-checks everything, claims the bin (no double sends)
+  • re-checks everything, claims the level (no double sends)
   • renders the email, sends through smtp.hostinger.com:465
   • logs to notification_log + activity_log
 ```
 
-**Who receives it:** the customer's contact email (Admin → Customers) plus every
-portal user of that customer whose *Email* notification toggle is on.
-Each address gets its own email.
+## Alert levels (per customer)
 
-**How often:** once per fill cycle. The alert re-arms automatically when the bin drops
-below *threshold − 20* (70% by default), i.e. after it has been emptied.
-If sending fails, it retries at most every 15 minutes while the bin stays full.
+| Level | Default | On by default |
+|---|---|---|
+| Critical | 90% | **yes** |
+| High | 80% | no |
+| Medium | 60% | no |
+| Low | 50% | no |
 
-**Where to manage it:** Admin → Settings → *Bin-full email alerts*: on/off,
-threshold (50–100%), a setup checklist, **Send test**, **Preview**, and the recent
-delivery log.
+- Each customer has its own levels and on/off toggles. Levels must go up in order:
+  low < medium < high < critical, each 1–100%.
+- **One email per level per fill cycle.** As a bin fills it can escalate, e.g. medium → high → critical.
+  If the fill jumps past several levels, only the highest one reached is sent.
+- The alert **re-arms** when the bin drops below the *lowest enabled level − 20*
+  (70% with the defaults), i.e. after it has been emptied.
+- If every send fails, the level is released and retried at most every 15 minutes.
+
+**Who receives it:** the customer's email recipient list. The list is seeded with the
+customer's contact email and the email of every portal user who had email notifications
+on. Each address gets its own email; paused recipients are skipped (max 25 per customer).
+
+**Where to manage it:** **Alerts → Manage alerts** (`/alerts/settings` for admins,
+with a customer picker; `/portal/alerts/settings` for customer users):
+- **Alert levels**: thresholds and on/off toggles.
+- **Email**: channel on/off, add/edit/pause/delete recipients, preview, recent deliveries.
+  Admins also get the organization-wide master switch, the SMTP checklist and **Send test**.
+- **WhatsApp / Telegram**: the personal settings that used to be on the Settings page.
+- **SMS**: placeholder for a future release.
 
 ---
 
@@ -91,8 +109,13 @@ Free-tier notes:
 
 ## 4. Supabase
 
-1. Run `supabase/migrations/020_bin_full_email_alerts.sql` (SQL editor or `supabase db push`).
-   It enables `pg_net`, adds the settings/state columns, the `notification_log` table and the trigger.
+1. Run the migrations **in order** (SQL editor or `supabase db push`):
+   - `020_bin_full_email_alerts.sql`: enables `pg_net` and adds the org switch, bin state
+     columns, `notification_log` and the trigger.
+   - `021_customer_alert_settings.sql`: adds `customer_alert_settings` and
+     `customer_alert_recipients`, seeds every existing customer (critical 90% on, the rest off,
+     contact + opted-in user emails), auto-seeds new customers, and replaces the trigger
+     with the level-aware version. Safe to run more than once.
 2. Store the webhook URL and secret in **Vault** (SQL editor):
 
    ```sql
@@ -106,12 +129,12 @@ Free-tier notes:
 
 ## 5. Verify
 
-1. Admin → **Settings** → *Bin-full email alerts*: all four checklist items green.
-2. **Send test** → you receive a "[TEST]" email from alerts@sortyx.com.
-3. **Preview the alert email** opens the real template with your fullest bin.
-4. End-to-end: make sure a test bin is assigned to a customer with an email, then
-   let it report ≥ 90% (or temporarily lower the threshold). The email arrives within
-   seconds and appears under *Recent emails*.
+1. Admin → **Alerts → Manage alerts** → *Email* → *Delivery*: all checklist items green.
+2. **Send test** to your own address → you receive a "[TEST]" email from alerts@sortyx.com.
+3. **Preview** opens the real template for the chosen level.
+4. End-to-end: pick a test customer, make sure it has a recipient, then let one of its bins
+   report above an enabled level (or temporarily enable *Low*). The email arrives within
+   seconds and appears under *Recent deliveries*.
 
 Debugging: `select * from net._http_response order by created desc limit 5;` shows
 what the trigger's calls returned (401 = secret mismatch, 503 = `ALERT_WEBHOOK_SECRET`

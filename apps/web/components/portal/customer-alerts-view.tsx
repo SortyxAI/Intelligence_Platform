@@ -13,6 +13,7 @@ import {
   MapPin,
   Search,
   ShieldAlert,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -25,6 +26,7 @@ import { useLiveRefresh } from "@/lib/portal/use-live-refresh";
 import { ALERT_LIMIT, ALERT_SELECT, binOf, type AlertRow } from "@/lib/portal/alerts";
 import { NO_MATCH } from "@/lib/portal/no-match";
 import { LiveIndicator, PageHeader, Section, Segmented, StatTile } from "@/components/portal/portal-ui";
+import { onDarkButton } from "@/lib/ui-theme";
 
 const SEVERITY: Record<string, { label: string; dot: string; border: string; rank: number }> = {
   critical: { label: "Critical", dot: "bg-red-500", border: "border-l-red-500", rank: 0 },
@@ -176,6 +178,15 @@ export function CustomerAlertsView({
         description={`${filtered.length} alert${filtered.length !== 1 ? "s" : ""} shown`}
         icon={Bell}
         theme="teal"
+        action={
+          <Button variant="ghost" size="sm" asChild className={cn("h-8 text-xs", onDarkButton)}>
+            <Link href={org ? "/alerts/settings" : "/portal/alerts/settings"}>
+              <SlidersHorizontal className="h-3.5 w-3.5 sm:mr-1.5" />
+              <span className="hidden sm:inline">Manage alerts</span>
+              <span className="sr-only sm:hidden">Manage alerts</span>
+            </Link>
+          </Button>
+        }
       >
         {/* Toolbar */}
         <div className="flex flex-col gap-3">

@@ -3,7 +3,18 @@
  * in Gmail, Outlook, Apple Mail) plus a plain-text alternative.
  */
 
+import { ALERT_LEVEL_META, type AlertLevel } from "@/lib/alerts/levels";
+
+const LEVEL_COPY: Record<AlertLevel, { action: string; subject: string }> = {
+  critical: { action: "Please schedule a collection now to avoid overflow.", subject: "collection needed now" },
+  high: { action: "Plan a collection on the next round.", subject: "plan a collection" },
+  medium: { action: "It's filling steadily — keep an eye on it.", subject: "filling up" },
+  low: { action: "This is an early heads-up; no action needed yet.", subject: "half full" },
+};
+
 export type BinFullEmailData = {
+  /** Which of the customer's alert levels was reached (default critical). */
+  level?: AlertLevel;
   appUrl: string;
   organizationName: string;
   customerName: string;
@@ -100,13 +111,17 @@ function stat(label: string, value: string, color = C.ink) {
 
 export function renderBinFullEmail(d: BinFullEmailData): { subject: string; html: string; text: string } {
   const tz = d.timeZone || "Asia/Kolkata";
+  const level: AlertLevel = d.level ?? "critical";
+  const lm = ALERT_LEVEL_META[level];
+  const copy = LEVEL_COPY[level];
   const b = d.bin;
   const fill = Math.round(b.fill);
   const totalKg = d.compartments.reduce((s, c) => s + (c.weightKg || 0), 0);
   const fullComps = d.compartments.filter((c) => c.fill >= d.threshold);
+  const levelColor = lm.color;
   const base = d.appUrl.replace(/\/+$/, "");
   const binUrl = base ? `${base}/bins/${b.id}` : "";
-  const settingsUrl = base ? `${base}/portal/settings` : "";
+  const settingsUrl = base ? `${base}/portal/alerts/settings` : "";
   const logoUrl = base ? `${base}/report-logo.png` : "";
   const mapsUrl =
     b.latitude != null && b.longitude != null
@@ -116,15 +131,15 @@ export function renderBinFullEmail(d: BinFullEmailData): { subject: string; html
   const when = fmtTime(b.lastSeenAt, tz);
   const hello = d.recipientName ? `Hi ${esc(d.recipientName.split(/\s+/)[0])},` : "Hello,";
 
-  const subject = `${d.test ? "[TEST] " : ""}Bin ${b.deviceId} is ${fill}% full — collection needed${b.locationName ? ` · ${b.locationName}` : ""}`;
-  const preheader = `${b.deviceId} at ${where} reached ${fill}% (alert level ${Math.round(d.threshold)}%). Schedule a collection to avoid overflow.`;
+  const subject = `${d.test ? "[TEST] " : ""}[${lm.label}] Bin ${b.deviceId} is ${fill}% full — ${copy.subject}${b.locationName ? ` · ${b.locationName}` : ""}`;
+  const preheader = `${b.deviceId} at ${where} reached ${fill}% — your ${lm.label.toLowerCase()} alert level is ${Math.round(d.threshold)}%. ${copy.action}`;
 
   const compRows = d.compartments
     .map((c) => {
-      const color = toneFor(c.fill, d.threshold);
+      const color = c.fill >= d.threshold ? levelColor : toneFor(c.fill, 101);
       const flag =
         c.fill >= d.threshold
-          ? `<span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:${C.redSoft};color:${C.red};font-size:10px;font-weight:700;letter-spacing:.04em;">FULL</span>`
+          ? `<span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:${lm.soft};color:${levelColor};font-size:10px;font-weight:700;letter-spacing:.04em;">${level === "critical" ? "FULL" : "OVER"}</span>`
           : "";
       return `<tr>
         <td style="padding:10px 0;border-top:1px solid ${C.line};font-size:13px;color:${C.ink};font-weight:600;" width="38%">${esc(c.label)}${flag}</td>
@@ -182,9 +197,9 @@ export function renderBinFullEmail(d: BinFullEmailData): { subject: string; html
 
     <!-- Hero -->
     <tr><td bgcolor="${C.card}" style="background:${C.card};padding:30px 32px 8px;" class="px">
-      <span style="display:inline-block;padding:5px 11px;border-radius:999px;background:${C.redSoft};color:${C.red};font-size:11px;font-weight:800;letter-spacing:.08em;">&#9679;&nbsp; ACTION NEEDED &middot; BIN FULL</span>
-      <h1 class="h1" style="margin:16px 0 6px;font-size:28px;line-height:1.2;color:${C.ink};font-weight:800;">${esc(b.deviceId)} is <span style="color:${C.red};">${fill}% full</span></h1>
-      <p style="margin:0;font-size:14px;line-height:1.6;color:${C.body};">${hello} this bin has reached your <strong>${Math.round(d.threshold)}% alert level</strong>. Please schedule a collection soon to avoid overflow.</p>
+      <span style="display:inline-block;padding:5px 11px;border-radius:999px;background:${lm.soft};color:${levelColor};font-size:11px;font-weight:800;letter-spacing:.08em;">&#9679;&nbsp; ${lm.label.toUpperCase()} ALERT &middot; ${level === "critical" ? "BIN FULL" : `${Math.round(d.threshold)}% LEVEL REACHED`}</span>
+      <h1 class="h1" style="margin:16px 0 6px;font-size:28px;line-height:1.2;color:${C.ink};font-weight:800;">${esc(b.deviceId)} is <span style="color:${levelColor};">${fill}% full</span></h1>
+      <p style="margin:0;font-size:14px;line-height:1.6;color:${C.body};">${hello} this bin has reached your <strong>${lm.label.toLowerCase()} alert level (${Math.round(d.threshold)}%)</strong>. ${copy.action}</p>
     </td></tr>
 
     <!-- Fill meter -->
@@ -192,17 +207,17 @@ export function renderBinFullEmail(d: BinFullEmailData): { subject: string; html
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
         <tr>
           <td style="font-size:11px;color:${C.muted};font-weight:600;letter-spacing:.06em;text-transform:uppercase;">Overall fill</td>
-          <td align="right" style="font-size:11px;color:${C.muted};">Alert level ${Math.round(d.threshold)}%</td>
+          <td align="right" style="font-size:11px;color:${C.muted};">${lm.label} level ${Math.round(d.threshold)}%</td>
         </tr>
-        <tr><td colspan="2" style="padding-top:8px;">${bar(b.fill, C.red, 14)}</td></tr>
+        <tr><td colspan="2" style="padding-top:8px;">${bar(b.fill, levelColor, 14)}</td></tr>
       </table>
     </td></tr>
 
     <!-- Stats -->
     <tr><td bgcolor="${C.card}" style="background:${C.card};padding:18px 28px 6px;" class="px">
       <table role="presentation" class="stats" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-        ${stat("Fill level", `${fill}%`, C.red)}
-        ${stat("Full sections", `${fullComps.length} of ${d.compartments.length || 1}`)}
+        ${stat("Fill level", `${fill}%`, levelColor)}
+        ${stat(level === "critical" ? "Full sections" : "Over level", `${fullComps.length} of ${d.compartments.length || 1}`)}
         ${stat("Weight", totalKg ? `${totalKg.toFixed(1)} kg` : "—")}
         ${stat("Battery", b.battery != null ? `${Math.round(b.battery)}%` : "—", b.battery != null && b.battery < 20 ? C.amber : C.ink)}
       </tr></table>
@@ -235,13 +250,13 @@ export function renderBinFullEmail(d: BinFullEmailData): { subject: string; html
     <!-- CTA -->
     <tr><td bgcolor="${C.card}" align="center" style="background:${C.card};padding:24px 32px 30px;border-radius:0 0 16px 16px;" class="px">
       ${button(binUrl, "View live bin status")}
-      <p style="margin:14px 0 0;font-size:12px;color:${C.muted};line-height:1.6;">You'll get one email per fill cycle. Alerts re-arm automatically after the bin is emptied.</p>
+      <p style="margin:14px 0 0;font-size:12px;color:${C.muted};line-height:1.6;">You get at most one email per alert level each time the bin fills. Alerts re-arm automatically after it is emptied.</p>
     </td></tr>
 
     <!-- Footer -->
     <tr><td style="padding:22px 32px 0;text-align:center;font-size:11px;line-height:1.7;color:${C.muted};" class="px">
-      You're receiving this because you're the contact for <strong>${esc(d.customerName)}</strong> on the Sortyx platform${/sortyx/i.test(d.organizationName) ? "" : ` (${esc(d.organizationName)})`}.<br>
-      ${settingsUrl ? `<a href="${esc(settingsUrl)}" target="_blank" style="color:${C.muted};text-decoration:underline;">Manage email notifications</a> &middot; ` : ""}Sent by Sortyx Intelligence Platform
+      You're receiving this because you're on the alert list for <strong>${esc(d.customerName)}</strong> on the Sortyx platform${/sortyx/i.test(d.organizationName) ? "" : ` (${esc(d.organizationName)})`}.<br>
+      ${settingsUrl ? `<a href="${esc(settingsUrl)}" target="_blank" style="color:${C.muted};text-decoration:underline;">Manage alert settings</a> &middot; ` : ""}Sent by Sortyx Intelligence Platform
     </td></tr>
 
   </table>
@@ -252,12 +267,12 @@ export function renderBinFullEmail(d: BinFullEmailData): { subject: string; html
 
   const text = [
     d.test ? "[TEST EMAIL — sample data]\n" : "",
-    `ACTION NEEDED — BIN FULL`,
+    `${lm.label.toUpperCase()} ALERT — ${fill}% FULL`,
     ``,
     `${d.recipientName ? `Hi ${d.recipientName.split(/\s+/)[0]},` : "Hello,"}`,
     ``,
-    `Bin ${b.deviceId} is ${fill}% full and has reached your ${Math.round(d.threshold)}% alert level.`,
-    `Please schedule a collection soon to avoid overflow.`,
+    `Bin ${b.deviceId} is ${fill}% full and has reached your ${lm.label.toLowerCase()} alert level (${Math.round(d.threshold)}%).`,
+    copy.action,
     ``,
     `Location:      ${where}${mapsUrl ? ` (${mapsUrl})` : ""}`,
     `Customer:      ${d.customerName}`,
@@ -266,12 +281,12 @@ export function renderBinFullEmail(d: BinFullEmailData): { subject: string; html
     totalKg ? `Weight:        ${totalKg.toFixed(1)} kg` : "",
     ``,
     d.compartments.length ? "Compartments:" : "",
-    ...d.compartments.map((c) => `  - ${c.label}: ${pct(c.fill)}${c.fill >= d.threshold ? "  (FULL)" : ""}`),
+    ...d.compartments.map((c) => `  - ${c.label}: ${pct(c.fill)}${c.fill >= d.threshold ? (level === "critical" ? "  (FULL)" : "  (over level)") : ""}`),
     ``,
     binUrl ? `View live status: ${binUrl}` : "",
     ``,
-    `You'll get one email per fill cycle; alerts re-arm after the bin is emptied.`,
-    settingsUrl ? `Manage email notifications: ${settingsUrl}` : "",
+    `You get at most one email per alert level each fill cycle; alerts re-arm after the bin is emptied.`,
+    settingsUrl ? `Manage alert settings: ${settingsUrl}` : "",
     `— Sortyx Intelligence Platform`,
   ]
     .filter((l, i, a) => !(l === "" && a[i - 1] === ""))

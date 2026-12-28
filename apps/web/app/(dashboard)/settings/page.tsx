@@ -1,22 +1,19 @@
 import { PageHeader } from "@/components/ui/app-ui";
-import { NotificationPreferences } from "@/components/settings/notification-preferences";
-import { AlertEmailSettings } from "@/components/settings/alert-email-settings";
+import { AccountSettings } from "@/components/settings/account-settings";
 import { getProfile } from "@/lib/auth/get-profile";
+import { ROLE_LABELS } from "@/lib/auth/rbac";
 
 export default async function SettingsPage() {
   const profile = await getProfile();
-  const isAdmin = profile?.role === "admin";
-
   return (
     <div className="space-y-6 animate-fade-in">
-      <PageHeader
-        eyebrow="Account"
-        title="Settings"
-        theme="indigo"
-        description={isAdmin ? "Notification preferences and bin alert emails" : "Manage your notification preferences"}
+      <PageHeader eyebrow="Account" title="Settings" theme="indigo" description="Your profile. Alert notifications are managed under Alerts → Manage alerts." />
+      <AccountSettings
+        fullName={profile?.full_name ?? null}
+        email={profile?.email ?? ""}
+        roleLabel={profile ? ROLE_LABELS[profile.role] ?? profile.role : ""}
+        alertsHref="/alerts/settings"
       />
-      {isAdmin && <AlertEmailSettings adminEmail={profile?.email ?? ""} />}
-      <NotificationPreferences />
     </div>
   );
 }

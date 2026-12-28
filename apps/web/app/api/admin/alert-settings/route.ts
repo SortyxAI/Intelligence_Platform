@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth/get-profile";
 import { smtpStatus } from "@/lib/email/smtp";
-import { DEFAULT_FULL_ALERT_THRESHOLD } from "@/lib/email/bin-full-alert";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +15,7 @@ async function requireAdmin() {
   return { profile, orgId: profile.organization_id };
 }
 
-/** Current alert settings, SMTP status (no secrets) and recent deliveries. */
+/** Organisation-wide email delivery: master switch, SMTP status (no secrets), recent deliveries. */
 export async function GET() {
   const auth = await requireAdmin();
   if ("error" in auth) return auth.error;
@@ -25,12 +24,12 @@ export async function GET() {
   const [{ data: org, error: orgError }, { data: recent }] = await Promise.all([
     service
       .from("organizations")
-      .select("full_alert_threshold, full_alert_email_enabled")
+      .select("full_alert_email_enabled")
       .eq("id", auth.orgId)
       .maybeSingle(),
     service
       .from("notification_log")
-      .select("id, kind, status, recipients, fill_level, error, created_at, bins(device_id)")
+      .select("id, kind, status, alert_level, recipients, fill_level, error, created_at, bins(device_id), customers(name)")
       .eq("organization_id", auth.orgId)
       .order("created_at", { ascending: false })
       .limit(8),
@@ -39,7 +38,6 @@ export async function GET() {
   return NextResponse.json({
     // If migration 020 hasn't been applied yet, say so instead of failing.
     migrationApplied: !orgError,
-    threshold: Number(org?.full_alert_threshold ?? DEFAULT_FULL_ALERT_THRESHOLD),
     enabled: org?.full_alert_email_enabled ?? true,
     smtp: smtpStatus(),
     recent: recent ?? [],
@@ -50,7 +48,7 @@ export async function PATCH(request: NextRequest) {
   const auth = await requireAdmin();
   if ("error" in auth) return auth.error;
 
-  let body: { threshold?: unknown; enabled?: unknown };
+  let body: { enabled?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -58,13 +56,8 @@ export async function PATCH(request: NextRequest) {
   }
 
   const update: Record<string, unknown> = {};
-  if (body.threshold !== undefined) {
-    const t = Number(body.threshold);
-    if (!Number.isFinite(t) || t < 50 || t > 100) {
-      return NextResponse.json({ error: "Threshold must be between 50 and 100." }, { status: 400 });
-    }
-    update.full_alert_threshold = Math.round(t);
-  }
+  // Alert levels are per customer now (see /api/alert-settings); only the
+  // organisation-wide master switch lives here.
   if (body.enabled !== undefined) {
     if (typeof body.enabled !== "boolean") return NextResponse.json({ error: "enabled must be true or false" }, { status: 400 });
     update.full_alert_email_enabled = body.enabled;
